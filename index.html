@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Generator Planu Pracy Z2-E — Algorytm wersja Demo by Kriss</title>
+  <title>Generator Planu Pracy Z-2 Knurów — Algorytm bez AI</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- ExcelJS do eksportu prawdziwych plików .xlsx z kolorami i formułami (z automatycznym fallbackiem offline .xls) -->
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
@@ -36,15 +36,26 @@
       position: relative;
     }
 
+    .schedule-table th.col-lp,
+    .schedule-table td.col-lp {
+      width: 30px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 11px;
+      background-color: #F8FAFC;
+    }
+
     .schedule-table th.col-name,
     .schedule-table td.col-name {
-      width: 118px;
+      width: 122px;
       text-align: left;
-      padding-left: 8px;
-      padding-right: 6px;
+      padding-left: 7px;
+      padding-right: 5px;
       font-weight: 700;
       font-size: 12.5px;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .hdr-workday { background-color: #E0E0E0 !important; color: #000000 !important; font-weight: 700; }
@@ -137,239 +148,291 @@
       }
       .schedule-table th,
       .schedule-table td { font-size: 10.5px; padding: 3px 1px; }
+      .schedule-table th.col-lp,
+      .schedule-table td.col-lp { width: 24px; font-size: 9.5px; }
       .schedule-table th.col-name,
-      .schedule-table td.col-name { width: 102px; font-size: 11px; }
+      .schedule-table td.col-name { width: 104px; font-size: 11px; }
       .code-zx { font-size: 9.5px; }
     }
   </style>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen py-4 px-2 sm:px-5">
 
-  <div class="max-w-[1440px] mx-auto space-y-4">
+  <div class="max-w-[1460px] mx-auto space-y-4">
 
     <!-- =======================================================================
-         PANEL STEROWANIA (UKRYWANY PRZY DRUKU)
+         GÓRNY PASEK NAWIGACJI + BAZA JSON + AUTOZAPIS (UKRYWANY PRZY DRUKU)
          ======================================================================= -->
     <section class="no-print bg-white border border-slate-200 rounded-2xl shadow-sm p-4 sm:p-5">
-      <!-- Górny wiersz: logo + baza JSON + Cofnij -->
-      <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
           <div class="w-11 h-11 rounded-xl bg-emerald-700 text-white flex items-center justify-center font-extrabold text-sm shadow-sm shrink-0">
-            Z2-E
+            Z-2
           </div>
           <div>
             <h1 class="text-base sm:text-lg font-extrabold text-slate-900 flex flex-wrap items-center gap-2">
-              <span>Generator Planu Pracy (Wersja testowa by Kris 2026 — algorytm)</span>
+              <span>Generator Planu Pracy </span>
               <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
                 Deterministyczny
               </span>
             </h1>
             <p class="text-xs text-slate-500 mt-0.5">
-              Oddział Z2-E • Elektrociepłownia „Knurów” • Silnik 5-tygodniowej rotacji + prośby pracowników + korekty L4 + walidacja KP
+              Z-2 Knurów • Silnik 5-tygodniowej rotacji + prośby pracowników + korekty L4 + walidacja KP
             </p>
           </div>
         </div>
 
-        <!-- Baza JSON na dysku + status zapisu + Cofnij -->
+        <!-- Zakładki główne (Harmonogram vs Ustawienia zespołu) + Baza JSON + Cofnij -->
         <div class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button id="nav-tab-schedule" type="button"
+              class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 shadow-sm transition cursor-pointer">
+              📅 Plan pracy
+            </button>
+            <button id="nav-tab-settings" type="button"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+              ⚙️ Ustawienia zespołu i rotacji
+            </button>
+          </div>
+
           <button id="btn-undo" type="button" disabled
             class="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed text-slate-800 border border-slate-200 transition cursor-pointer"
             title="Cofnij ostatnią zmianę (Ctrl+Z)">
             ↶ Cofnij
           </button>
+
           <button id="btn-json-link" type="button"
             class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 shadow-sm transition cursor-pointer"
-            title="Zapisz całą bazę planów jako plik baza_planow_z2e.json na dysku (obok pliku HTML lub w Dokumentach)">
+            title="Wybierz lub nadpisz plik baza_planow_z2e.json na dysku (po podpięciu włącza się autozapis do pliku)">
             💾 Zapisz plan (JSON)
           </button>
+
           <button id="btn-json-load" type="button"
             class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 transition cursor-pointer"
-            title="Wczytaj plik baza_planow_z2e.json z dysku">
+            title="Wczytaj plik baza_planow_z2e.json z dysku (automatycznie włącza autozapis do tego pliku)">
             📂 Wczytaj plan (JSON)
           </button>
           <input id="input-json-file" type="file" accept=".json,application/json" class="hidden" />
-          <span id="db-file-status" class="text-[11px] font-semibold text-slate-500 px-2 py-1 rounded-md bg-slate-50 border border-slate-200">
+
+          <button id="btn-toggle-autosave" type="button"
+            class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 transition cursor-pointer"
+            title="Przełącz automatyczny zapis do podpiętego pliku JSON na dysku po każdej zmianie">
+            Autozapis JSON: WŁ.
+          </button>
+
+          <span id="db-file-status" class="text-[11px] font-semibold text-slate-500 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200">
             Pamięć lokalna (autozapis)
           </span>
         </div>
       </div>
 
-      <!-- Pasek zapisanych miesięcy w bazie + szybki skok -->
-      <div class="py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-[11px] font-bold uppercase tracking-wide text-slate-500 mr-1">Baza miesięcy:</span>
-          <div id="saved-months-bar" class="flex flex-wrap items-center gap-1.5"></div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-[11px] font-semibold text-slate-500">Szybki skok:</span>
-          <button type="button" data-preset="jan2027"
-            class="preset-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition cursor-pointer">
-            I 2027 (start XII→I)
-          </button>
-          <button type="button" data-preset="may2027_holiday"
-            class="preset-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition cursor-pointer">
-            V 2027 (święto sob. → W)
-          </button>
-        </div>
-      </div>
-
-      <!-- Kontrolki miesiąca, statusu i generowania -->
-      <div class="pt-4 flex flex-wrap items-end justify-between gap-3">
-        <div class="flex flex-wrap items-end gap-3">
-          <div>
-            <label for="sel-month" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Miesiąc</label>
-            <select id="sel-month" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
-              <option value="1">Styczeń</option>
-              <option value="2">Luty</option>
-              <option value="3">Marzec</option>
-              <option value="4">Kwiecień</option>
-              <option value="5">Maj</option>
-              <option value="6">Czerwiec</option>
-              <option value="7">Lipiec</option>
-              <option value="8">Sierpień</option>
-              <option value="9">Wrzesień</option>
-              <option value="10">Październik</option>
-              <option value="11">Listopad</option>
-              <option value="12">Grudzień</option>
-            </select>
+      <!-- =====================================================================
+           WIDOK A: PANEL STEROWANIA HARMONOGRAMEM
+           ===================================================================== -->
+      <div id="schedule-controls-wrap">
+        <!-- Pasek zapisanych miesięcy w bazie + szybki skok -->
+        <div class="mt-4 py-3 border-t border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-bold uppercase tracking-wide text-slate-500 mr-1">Baza miesięcy:</span>
+            <div id="saved-months-bar" class="flex flex-wrap items-center gap-1.5"></div>
           </div>
 
-          <div>
-            <label for="sel-year" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Rok</label>
-            <select id="sel-year" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
-              <option value="2026">2026</option>
-              <option value="2027" selected>2027</option>
-              <option value="2028">2028</option>
-              <option value="2029">2029</option>
-              <option value="2030">2030</option>
-            </select>
-          </div>
-
-          <div>
-            <label for="sel-rot-start" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Start rotacji B (1. tydzień)</label>
-            <select id="sel-rot-start" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
-              <option value="auto" selected>Auto (ciągłość z poprz. mies.)</option>
-              <option value="0">Maleszewski</option>
-              <option value="1">Sobel</option>
-              <option value="2">Kurpiel</option>
-              <option value="3">Krajs</option>
-              <option value="4">Kotwica (+ Kowol na C)</option>
-            </select>
-          </div>
-
-          <button id="btn-next-month" type="button"
-            class="px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs sm:text-sm font-semibold transition cursor-pointer"
-            title="Przenosi aktualne ostatnie 7 dni (wraz z korektami i L4) do kolejnego miesiąca">
-            Następny miesiąc (zachowaj ciągłość) →
-          </button>
-
-          <!-- Przełącznik statusu miesiąca (bez twardego zamykania) -->
-          <div>
-            <span class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Status miesiąca</span>
-            <button id="btn-toggle-status" type="button"
-              class="px-3 py-2 rounded-lg border text-xs font-extrabold transition cursor-pointer"
-              title="Status 'Obowiązujący' chroni przed przypadkowym nadpisaniem przez generator, ale pozwala na korekty w trakcie miesiąca">
-              📝 Roboczy (Planowanie)
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[11px] font-semibold text-slate-500">Szybki skok:</span>
+            <button type="button" data-preset="jan2027"
+              class="preset-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition cursor-pointer">
+              I 2027 (start XII→I)
+            </button>
+            <button type="button" data-preset="may2027_holiday"
+              class="preset-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition cursor-pointer">
+              V 2027 (święto sob. → W)
             </button>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-          <button id="btn-generate" type="button"
-            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer">
-            ▶ Generuj miesiąc
-          </button>
+        <!-- Kontrolki miesiąca, statusu i generowania -->
+        <div class="pt-4 flex flex-wrap items-end justify-between gap-3">
+          <div class="flex flex-wrap items-end gap-3">
+            <div>
+              <label for="sel-month" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Miesiąc</label>
+              <select id="sel-month" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="1">Styczeń</option>
+                <option value="2">Luty</option>
+                <option value="3">Marzec</option>
+                <option value="4">Kwiecień</option>
+                <option value="5">Maj</option>
+                <option value="6">Czerwiec</option>
+                <option value="7">Lipiec</option>
+                <option value="8">Sierpień</option>
+                <option value="9">Wrzesień</option>
+                <option value="10">Październik</option>
+                <option value="11">Listopad</option>
+                <option value="12">Grudzień</option>
+              </select>
+            </div>
 
-          <button id="btn-variant" type="button"
-            class="px-3 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold transition cursor-pointer"
-            title="Ułóż alternatywny wariant dla tych samych próśb">
-            Inny wariant
-          </button>
+            <div>
+              <label for="sel-year" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Rok</label>
+              <select id="sel-year" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <option value="2026">2026</option>
+                <option value="2027" selected>2027</option>
+                <option value="2028">2028</option>
+                <option value="2029">2029</option>
+                <option value="2030">2030</option>
+              </select>
+            </div>
 
-          <button id="btn-empty-sheet" type="button"
-            class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition cursor-pointer"
-            title="Wyczyść wygenerowane zmiany i zostaw pusty arkusz z samymi prośbami">
-            Pusty arkusz
-          </button>
+            <div>
+              <label for="sel-rot-start" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Start rotacji B (1. tydzień)</label>
+              <select id="sel-rot-start" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <!-- Generowane dynamicznie z aktualnej konfiguracji zespołu -->
+              </select>
+            </div>
 
-          <button id="btn-clear-locks" type="button"
-            class="px-3 py-2.5 rounded-xl bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs font-bold transition cursor-pointer">
-            Wyczyść prośby
-          </button>
+            <button id="btn-next-month" type="button"
+              class="px-3.5 py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs sm:text-sm font-semibold transition cursor-pointer"
+              title="Przenosi aktualne ostatnie 7 dni (wraz z korektami i L4) do kolejnego miesiąca">
+              Następny miesiąc (zachowaj ciągłość) →
+            </button>
+
+            <div>
+              <span class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Status miesiąca</span>
+              <button id="btn-toggle-status" type="button"
+                class="px-3 py-2 rounded-lg border text-xs font-extrabold transition cursor-pointer"
+                title="Status 'Obowiązujący' chroni przed przypadkowym nadpisaniem przez generator, ale pozwala na korekty w trakcie miesiąca">
+                📝 Roboczy (Planowanie)
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-generate" type="button"
+              class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer">
+              ▶ Generuj miesiąc
+            </button>
+
+            <button id="btn-variant" type="button"
+              class="px-3 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 text-xs font-bold transition cursor-pointer"
+              title="Ułóż alternatywny wariant dla tych samych próśb">
+              Inny wariant
+            </button>
+
+            <button id="btn-empty-sheet" type="button"
+              class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 text-xs font-bold transition cursor-pointer"
+              title="Wyczyść wygenerowane zmiany i zostaw pusty arkusz z samymi prośbami">
+              Pusty arkusz
+            </button>
+
+            <button id="btn-clear-locks" type="button"
+              class="px-3 py-2.5 rounded-xl bg-white hover:bg-red-50 text-red-700 border border-red-200 text-xs font-bold transition cursor-pointer">
+              Wyczyść prośby
+            </button>
+          </div>
+        </div>
+
+        <!-- Pasek narzędzi malowania próśb / korekty ręcznej -->
+        <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+            <button id="mode-requests" type="button"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm cursor-pointer transition">
+              1. Planowanie (prośby)
+            </button>
+            <button id="mode-manual" type="button"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition">
+              2. Korekty w trakcie miesiąca
+            </button>
+          </div>
+
+          <!-- Pędzle próśb (Tryb 1 — wraz z L4 kontynuowanym z poprzedniego miesiąca!) -->
+          <div id="brush-bar-requests" class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-semibold text-slate-500 mr-1">Pędzel prośby:</span>
+            <button type="button" data-brush="U"    class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">U (Urlop)</button>
+            <button type="button" data-brush="L4"   class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer" title="Wpisz L4 już na etapie planowania miesiąca (np. kontynuacja z poprzedniego miesiąca)">L4 (Chorobowe)</button>
+            <button type="button" data-brush="Z?"   class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Z? (Chcę tu Z)</button>
+            <button type="button" data-brush="OFF"  class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">WOLNE (weekend/dzień)</button>
+            <button type="button" data-brush="C"    class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Wymuś C</button>
+            <button type="button" data-brush="B"    class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Wymuś B</button>
+            <button type="button" data-brush="A"    class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Wymuś A</button>
+            <button type="button" data-brush="NO_A" class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Zakaz A</button>
+            <button type="button" data-brush="BO"   class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">BO / UO</button>
+            <button type="button" data-brush=""     class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer" title="Usuwa prośbę i przywraca poprzedni wpis w komórce">Gumka (cofnij prośbę)</button>
+          </div>
+
+          <!-- Pędzle korekty ręcznej w trakcie miesiąca (Tryb 2) -->
+          <div id="brush-bar-manual" class="hidden flex-wrap items-center gap-1.5">
+            <span class="text-xs font-semibold text-slate-500 mr-1">Korekta:</span>
+            <button type="button" data-mbrush="L4"   class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer" title="Wpisz L4 (przy B, C lub święcie otworzy wybór zastępcy)">L4 (Chorobowe)</button>
+            <button type="button" data-mbrush="SWAP" class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer" title="Kliknij 2 pracowników w tym samym dniu, aby zamienić ich zmiany">⇄ Szybka zamiana</button>
+            <button type="button" data-mbrush="ZX"   class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer" title="Wybierz lub przenieś konkretny dzień odbioru Zx">Zx (Wybierz)</button>
+            <span class="text-slate-300 mx-0.5">|</span>
+            <button type="button" data-mbrush="A"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">A</button>
+            <button type="button" data-mbrush="B"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">B</button>
+            <button type="button" data-mbrush="C"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">C</button>
+            <button type="button" data-mbrush="U"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">U</button>
+            <button type="button" data-mbrush="W"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">W</button>
+            <button type="button" data-mbrush="BO"   class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">BO</button>
+            <button type="button" data-mbrush="UO"   class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">UO</button>
+            <button type="button" data-mbrush=""     class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Puste</button>
+          </div>
         </div>
       </div>
 
-      <!-- Pasek narzędzi malowania próśb / korekty ręcznej -->
-      <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-        <!-- Przełącznik trybu klikania w tabelę -->
-        <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-          <button id="mode-requests" type="button"
-            class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm cursor-pointer transition">
-            1. Planowanie (prośby)
-          </button>
-          <button id="mode-manual" type="button"
-            class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer transition">
-            2. Korekty w trakcie miesiąca
-          </button>
+      <!-- =====================================================================
+           WIDOK B: PODSTRONA USTAWIEŃ POCZĄTKOWYCH ZESPOŁU I ROTACJI
+           ===================================================================== -->
+      <div id="settings-view-wrap" class="hidden mt-4 pt-4 border-t border-slate-200 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="text-base font-extrabold text-slate-900">Ustawienia początkowe zespołu i modelu rotacji (Z-2 Knurów)</h2>
+            <p class="text-xs text-slate-600 mt-0.5">
+              Wpisz nazwiska pracowników oraz przypisz im tryb rotacji. Zmiany zapisują się automatycznie w pamięci oraz w pliku <strong>baza_planow_z2e.json</strong>.
+              Silnik obsługuje <strong>dokładnie 5 slotów rotacyjnych</strong> (pełna rotacja = 1 slot; dwie osoby na pół rotacji = 1 wspólny slot).
+            </p>
+          </div>
+          <div id="settings-slot-counter" class="px-3.5 py-2 rounded-xl border text-xs font-extrabold"></div>
         </div>
 
-        <!-- Pędzle próśb (Tryb 1) -->
-        <div id="brush-bar-requests" class="flex flex-wrap items-center gap-1.5">
-          <span class="text-xs font-semibold text-slate-500 mr-1">Pędzel prośby:</span>
-          <button type="button" data-brush="U"    class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">U (Urlop)</button>
-          <button type="button" data-brush="Z?"   class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Z? (Chcę tu Z)</button>
-          <button type="button" data-brush="OFF"  class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">WOLNE (weekend/dzień)</button>
-          <button type="button" data-brush="C"    class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Wymuś C</button>
-          <button type="button" data-brush="B"    class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Wymuś B</button>
-          <button type="button" data-brush="A"    class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Wymuś A</button>
-          <button type="button" data-brush="NO_A" class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Zakaz A</button>
-          <button type="button" data-brush="BO"   class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">BO / UO</button>
-          <button type="button" data-brush=""     class="brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer" title="Usuwa prośbę i przywraca poprzedni wpis w komórce">Gumka (cofnij prośbę)</button>
+        <!-- Ostrzeżenie o przekroczeniu 5 slotów rotacyjnych lub brakującym partnerze pół-rotacji -->
+        <div id="settings-validation-banner" class="hidden px-4 py-3 rounded-xl border text-xs space-y-1"></div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-xs border-collapse min-w-[880px]">
+            <thead>
+              <tr class="bg-slate-50 text-slate-700 font-extrabold border-b border-slate-200">
+                <th class="px-3 py-2.5 text-center w-12">Lp.</th>
+                <th class="px-3 py-2.5 text-left w-56">Nazwisko / Nazwa pracownika</th>
+                <th class="px-3 py-2.5 text-left w-72">Tryb harmonogramu / rotacji</th>
+                <th class="px-3 py-2.5 text-left w-60">Partner pół-rotacji (wymagany przy 1/2)</th>
+                <th class="px-3 py-2.5 text-center w-32">Uprawnienia</th>
+                <th class="px-3 py-2.5 text-center w-36">Kolejność / Usuń</th>
+              </tr>
+            </thead>
+            <tbody id="settings-team-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+          </table>
         </div>
 
-        <!-- Pędzle korekty ręcznej w trakcie miesiąca (Tryb 2) -->
-        <div id="brush-bar-manual" class="hidden flex-wrap items-center gap-1.5">
-          <span class="text-xs font-semibold text-slate-500 mr-1">Korekta:</span>
-          <button type="button" data-mbrush="L4"   class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer" title="Wpisz L4 (przy B, C lub święcie otworzy wybór zastępcy)">L4 (Chorobowe)</button>
-          <button type="button" data-mbrush="SWAP" class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer" title="Kliknij 2 pracowników w tym samym dniu, aby zamienić ich zmiany">⇄ Szybka zamiana</button>
-          <button type="button" data-mbrush="ZX"   class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer" title="Wybierz lub przenieś konkretny dzień odbioru Zx">Zx (Wybierz)</button>
-          <span class="text-slate-300 mx-0.5">|</span>
-          <button type="button" data-mbrush="A"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">A</button>
-          <button type="button" data-mbrush="B"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">B</button>
-          <button type="button" data-mbrush="C"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">C</button>
-          <button type="button" data-mbrush="U"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">U</button>
-          <button type="button" data-mbrush="W"    class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">W</button>
-          <button type="button" data-mbrush="BO"   class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">BO</button>
-          <button type="button" data-mbrush="UO"   class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">UO</button>
-          <button type="button" data-mbrush=""     class="mbrush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer">Puste</button>
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-add-employee" type="button"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm transition cursor-pointer">
+              + Dodaj pracownika
+            </button>
+            <button id="btn-reset-default-team" type="button"
+              class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold transition cursor-pointer"
+              title="Przywróć czysty szablon 8 pracowników (Pracownik 1 .. Pracownik 8)">
+              Przywróć czysty szablon (Pracownik 1–8)
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-save-and-back" type="button"
+              class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold shadow-sm transition cursor-pointer">
+              ✓ Zapisz ustawienia i wróć do planu pracy
+            </button>
+          </div>
         </div>
       </div>
     </section>
-
-    <!-- Pasek KPI + Eksporty -->
-    <div id="kpi-bar" class="no-print flex flex-wrap items-center justify-between gap-2">
-      <div id="kpi-pills" class="flex flex-wrap items-center gap-2"></div>
-      <div class="flex flex-wrap items-center gap-2">
-        <button id="btn-export-png" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm cursor-pointer transition">
-          Pobierz PNG (300 DPI)
-        </button>
-        <button id="btn-export-xlsx" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-800 hover:bg-green-900 text-white text-xs font-bold shadow-sm cursor-pointer transition"
-          title="Eksportuje kolorowy plik Excel (.xlsx) z formułami LICZ.JEŻELI i zakładką Audyt KP">
-          Eksport Excel (.xlsx)
-        </button>
-        <button id="btn-export-csv" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold shadow-sm cursor-pointer transition">
-          CSV
-        </button>
-        <button id="btn-print" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-sm cursor-pointer transition">
-          Drukuj (A4)
-        </button>
-      </div>
-    </div>
 
     <!-- Komunikat powiadomienia (zamiast alert) -->
     <div id="toast" class="no-print hidden px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-between shadow-sm">
@@ -377,102 +440,137 @@
       <button id="btn-close-toast" type="button" class="font-bold ml-4 px-1 cursor-pointer">✕</button>
     </div>
 
-    <!-- Baner informujący o święcie przypadającym w sobotę (dodatkowy dzień wolny W) -->
-    <div id="sat-holiday-banner" class="no-print hidden px-4 py-3 rounded-xl border border-blue-300 bg-blue-50 text-blue-950 text-xs sm:text-sm flex items-start gap-3 shadow-sm">
-      <div class="w-7 h-7 rounded-lg bg-blue-700 text-white font-extrabold flex items-center justify-center shrink-0 text-xs">W</div>
-      <div id="sat-holiday-banner-text" class="leading-relaxed"></div>
+    <!-- =======================================================================
+         GŁÓWNA SEKCJA ARKUSZA PLANU PRACY (WIDOCZNA W ZAKŁADCE "PLAN PRACY")
+         ======================================================================= -->
+    <div id="schedule-workspace" class="space-y-4">
+      <!-- Pasek KPI + Eksporty -->
+      <div id="kpi-bar" class="no-print flex flex-wrap items-center justify-between gap-2">
+        <div id="kpi-pills" class="flex flex-wrap items-center gap-2"></div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-export-png" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shadow-sm cursor-pointer transition">
+            Pobierz PNG (300 DPI)
+          </button>
+          <button id="btn-export-xlsx" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-800 hover:bg-green-900 text-white text-xs font-bold shadow-sm cursor-pointer transition"
+            title="Eksportuje kolorowy plik Excel (.xlsx) z formułami LICZ.JEŻELI i zakładką Audyt KP">
+            Eksport Excel (.xlsx)
+          </button>
+          <button id="btn-export-csv" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold shadow-sm cursor-pointer transition">
+            CSV
+          </button>
+          <button id="btn-print" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-sm cursor-pointer transition">
+            Drukuj (A4)
+          </button>
+        </div>
+      </div>
+
+      <!-- Baner informujący o święcie przypadającym w sobotę (dodatkowy dzień wolny W) -->
+      <div id="sat-holiday-banner" class="no-print hidden px-4 py-3 rounded-xl border border-blue-300 bg-blue-50 text-blue-950 text-xs sm:text-sm flex items-start gap-3 shadow-sm">
+        <div class="w-7 h-7 rounded-lg bg-blue-700 text-white font-extrabold flex items-center justify-center shrink-0 text-xs">W</div>
+        <div id="sat-holiday-banner-text" class="leading-relaxed"></div>
+      </div>
+
+      <!-- Baner z diagnostyką próśb (np. gdy zaznaczono za dużo Z? i wyjaśnienie dlaczego) -->
+      <div id="request-warnings-box" class="no-print hidden px-4 py-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 text-xs space-y-1 shadow-sm"></div>
+
+      <!-- =====================================================================
+           ARKUSZ PLANU PRACY (WYDRUK A4 POZIOMO)
+           ===================================================================== -->
+      <main class="print-sheet bg-white border border-slate-300 rounded-2xl shadow-md p-4 sm:p-6">
+        <header class="text-center mb-3">
+          <h2 id="sheet-title" class="text-xl sm:text-2xl font-extrabold tracking-tight text-black">
+            PLAN PRACY styczeń 2027 r.
+          </h2>
+          <p id="sheet-subtitle" class="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5"></p>
+        </header>
+
+        <div class="overflow-x-auto">
+          <table id="schedule-table" class="schedule-table min-w-[980px]" aria-label="Plan pracy"></table>
+        </div>
+
+        <footer class="mt-4 flex flex-wrap items-end justify-between gap-4 text-[11px] text-slate-700">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-block w-3.5 h-3.5 border border-black" style="background:#2E7D32;"></span> Sobota
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-block w-3.5 h-3.5 border border-black" style="background:#B71C1C;"></span> Niedziela / Święto
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-block w-3.5 h-3.5 border border-black" style="background:#EFEFA0;"></span> Dzień ustawowo wolny
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-flex items-center justify-center w-3.5 h-3.5 border border-black text-[9px] font-extrabold" style="background:#E3F2FD;color:#0D47A1;">U</span> Urlop
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-flex items-center justify-center w-4 h-3.5 border border-black text-[8px] font-extrabold" style="background:#FFEDD5;color:#9A3412;">L4</span> Chorobowe
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-flex items-center justify-center w-3.5 h-3.5 border border-black text-[9px] font-extrabold" style="background:#BBDEFB;color:#0D47A1;">W</span> Wolne za święto w sobotę
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="font-extrabold" style="color:#1A237E;">Zx</span> Odbiór za dzień x
+            </span>
+            <span id="holidays-legend" class="font-semibold text-slate-800"></span>
+          </div>
+
+          <div class="text-right leading-tight text-black pr-2">
+            <div class="font-bold text-xs">Z-2 Knurów</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">Made By Krystian Kowolik 2026</div>
+          </div>
+        </footer>
+      </main>
+
+      <!-- =====================================================================
+           AUDYT KODEKSU PRACY NA ŻYWO (Z BILANSEM ROCZNYM)
+           ===================================================================== -->
+      <section class="no-print bg-white border border-slate-200 rounded-2xl shadow-sm p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">Audyt Kodeksu Pracy i Równości Dni Wolnych (na żywo)</h3>
+            <p id="audit-context-note" class="text-xs text-slate-500 mt-0.5"></p>
+          </div>
+          <div id="audit-errors-box" class="text-xs font-bold"></div>
+        </div>
+
+        <div id="errors-list-wrap" class="hidden mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-1"></div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs border-collapse border border-slate-200 min-w-[1000px]">
+            <thead>
+              <tr class="bg-slate-50 text-slate-700 font-bold">
+                <th class="border border-slate-200 px-2 py-2 text-center w-10">Lp.</th>
+                <th class="border border-slate-200 px-3 py-2 text-left">Pracownik</th>
+                <th class="border border-slate-200 px-2 py-2 text-center">Norma (Praca+U/L4)</th>
+                <th class="border border-slate-200 px-2 py-2 text-center">A / B / C / U / L4</th>
+                <th class="border border-slate-200 px-2 py-2 text-center">Dni wolne (mies. / rok)</th>
+                <th class="border border-slate-200 px-2 py-2 text-left">Odbiory Zx (1-do-1 + nd ±6d)</th>
+                <th class="border border-slate-200 px-2 py-2 text-center">Max ciąg (≤7)</th>
+                <th class="border border-slate-200 px-2 py-2 text-center">Min przerwa (11h / 35h)</th>
+                <th class="border border-slate-200 px-2 py-2 text-center">Wolne nd</th>
+                <th class="border border-slate-200 px-2 py-2 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
-    <!-- Baner z diagnostyką próśb (np. gdy zaznaczono za dużo Z? i wyjaśnienie dlaczego) -->
-    <div id="request-warnings-box" class="no-print hidden px-4 py-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 text-xs space-y-1 shadow-sm"></div>
-
-    <!-- =======================================================================
-         ARKUSZ PLANU PRACY (WYDRUK A4 POZIOMO)
-         ======================================================================= -->
-    <main class="print-sheet bg-white border border-slate-300 rounded-2xl shadow-md p-4 sm:p-6">
-      <header class="text-center mb-3">
-        <h2 id="sheet-title" class="text-xl sm:text-2xl font-extrabold tracking-tight text-black">
-          PLAN PRACY styczeń 2027 r.
-        </h2>
-        <p id="sheet-subtitle" class="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5"></p>
-      </header>
-
-      <div class="overflow-x-auto">
-        <table id="schedule-table" class="schedule-table min-w-[960px]" aria-label="Plan pracy"></table>
-      </div>
-
-      <footer class="mt-4 flex flex-wrap items-end justify-between gap-4 text-[11px] text-slate-700">
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-          <span class="inline-flex items-center gap-1.5">
-            <span class="inline-block w-3.5 h-3.5 border border-black" style="background:#2E7D32;"></span> Sobota
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="inline-block w-3.5 h-3.5 border border-black" style="background:#B71C1C;"></span> Niedziela / Święto
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="inline-block w-3.5 h-3.5 border border-black" style="background:#EFEFA0;"></span> Dzień ustawowo wolny
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="inline-flex items-center justify-center w-3.5 h-3.5 border border-black text-[9px] font-extrabold" style="background:#E3F2FD;color:#0D47A1;">U</span> Urlop
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="inline-flex items-center justify-center w-4 h-3.5 border border-black text-[8px] font-extrabold" style="background:#FFEDD5;color:#9A3412;">L4</span> Chorobowe
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="inline-flex items-center justify-center w-3.5 h-3.5 border border-black text-[9px] font-extrabold" style="background:#BBDEFB;color:#0D47A1;">W</span> Wolne za święto w sobotę
-          </span>
-          <span class="inline-flex items-center gap-1.5">
-            <span class="font-extrabold" style="color:#1A237E;">Zx</span> Odbiór za dzień x
-          </span>
-          <span id="holidays-legend" class="font-semibold text-slate-800"></span>
-        </div>
-
-        <div class="text-right leading-tight text-black pr-2">
-          <div class="font-bold text-xs">Elektrociepłownia „Knurów”</div>
-          <div class="text-[11px]">Oddział Z2-E</div>
-        </div>
-      </footer>
-    </main>
-
-    <!-- =======================================================================
-         AUDYT KODEKSU PRACY NA ŻYWO (Z BILANSEM ROCZNYM)
-         ======================================================================= -->
-    <section class="no-print bg-white border border-slate-200 rounded-2xl shadow-sm p-4 sm:p-5">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div>
-          <h3 class="text-base font-extrabold text-slate-900">Audyt Kodeksu Pracy i Równości Dni Wolnych (na żywo)</h3>
-          <p id="audit-context-note" class="text-xs text-slate-500 mt-0.5"></p>
-        </div>
-        <div id="audit-errors-box" class="text-xs font-bold"></div>
-      </div>
-
-      <div id="errors-list-wrap" class="hidden mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-900 space-y-1"></div>
-
-      <div class="overflow-x-auto">
-        <table class="w-full text-xs border-collapse border border-slate-200 min-w-[1000px]">
-          <thead>
-            <tr class="bg-slate-50 text-slate-700 font-bold">
-              <th class="border border-slate-200 px-3 py-2 text-left">Pracownik</th>
-              <th class="border border-slate-200 px-2 py-2 text-center">Norma (Praca+U/L4)</th>
-              <th class="border border-slate-200 px-2 py-2 text-center">A / B / C / U / L4</th>
-              <th class="border border-slate-200 px-2 py-2 text-center">Dni wolne (mies. / rok)</th>
-              <th class="border border-slate-200 px-2 py-2 text-left">Odbiory Zx (1-do-1 + nd ±6d)</th>
-              <th class="border border-slate-200 px-2 py-2 text-center">Max ciąg (≤7)</th>
-              <th class="border border-slate-200 px-2 py-2 text-center">Min przerwa (11h / 35h)</th>
-              <th class="border border-slate-200 px-2 py-2 text-center">Wolne nd</th>
-              <th class="border border-slate-200 px-2 py-2 text-center">Status</th>
-            </tr>
-          </thead>
-          <tbody id="audit-tbody"></tbody>
-        </table>
-      </div>
-    </section>
+    <!-- Subtelny podpis autora na dole strony -->
+    <div class="no-print text-center text-[11px] text-slate-400 font-medium pb-2">
+      Z-2 Knurów • Made By Krystian Kowolik 2026
+    </div>
   </div>
 
   <!-- =======================================================================
-       MODALE POMOCNICZE (L4 ZASTĘPSTWO, WYBÓR Zx, POTWIERDZENIE NADPISANIA)
+       MODALE POMOCNICZE (L4 ZASTĘPSTWO, L4 W PLANOWANIU, Zx, POTWIERDZENIE)
        ======================================================================= -->
-  <!-- Modal 1: Wybór zastępcy przy L4 na zmianie B, C lub w dzień wolny/święto -->
+  <!-- Modal 1: Wybór zastępcy przy L4 w trakcie miesiąca (zmiana B, C lub święto/weekend) -->
   <div id="modal-l4-sub" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
       <div class="px-5 py-4 bg-orange-50 border-b border-orange-200 flex items-center justify-between">
@@ -484,9 +582,31 @@
       </div>
       <div id="modal-l4-list" class="p-4 max-h-[60vh] overflow-y-auto space-y-2"></div>
       <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
-        <span class="text-[11px] text-slate-500">Kandydaci posortowani wg zgodności z KP i obciążenia.</span>
+        <span class="text-[11px] text-slate-500">Kandydaci posortowani wg zgodności z KP (brygadzista oszczędzany).</span>
         <button id="btn-skip-l4-sub" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 cursor-pointer">
           Zrobię ręcznie później
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 1B: Wybór zastępcy dla osoby rotacyjnej przy naniesieniu L4 na etapie PLANOWANIA -->
+  <div id="modal-plan-l4-sub" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+      <div class="px-5 py-4 bg-orange-50 border-b border-orange-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm sm:text-base font-extrabold text-orange-950">L4 osoby rotacyjnej na etapie planowania</h3>
+          <p id="modal-plan-l4-desc" class="text-xs text-orange-800 mt-0.5"></p>
+        </div>
+        <button id="btn-close-plan-l4-modal" type="button" class="text-orange-800 hover:text-orange-950 font-extrabold px-2 py-1 cursor-pointer">✕</button>
+      </div>
+      <div id="modal-plan-l4-list" class="p-4 max-h-[55vh] overflow-y-auto space-y-2"></div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <button id="btn-plan-l4-auto" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer">
+          Dobierz automatycznie (wg reguł KP)
+        </button>
+        <button id="btn-plan-l4-manual" type="button" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 cursor-pointer">
+          Zostaw do ręcznej korekty
         </button>
       </div>
     </div>
@@ -546,34 +666,11 @@
 
   <script>
     // =========================================================================
-    // 1. KONFIGURACJA ZESPOŁU, RÓL I PUNKTU STARTOWEGO (GRUDZIEŃ 2026)
+    // 1. KONFIGURACJA DOMYŚLNA ZESPOŁU (CZYSTY SZABLON: PRACOWNIK 1..8)
     // =========================================================================
     const MONTH_NAMES_PL = [
       "", "styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec",
       "lipiec", "sierpień", "wrzesień", "październik", "listopad", "grudzień"
-    ];
-
-    const EMPLOYEES = [
-      { name: "Maleszewski", role: "rot",  slot: 0, canB: true,  canC: true,  prefWeekendA: 2 },
-      { name: "Sobel",       role: "rot",  slot: 1, canB: true,  canC: true,  prefWeekendA: 2 },
-      { name: "Kurpiel",     role: "rot",  slot: 2, canB: true,  canC: true,  prefWeekendA: 2 },
-      { name: "Krajs",       role: "rot",  slot: 3, canB: true,  canC: true,  prefWeekendA: 2 },
-      { name: "Kowol",       role: "rotC", slot: 4, canB: false, canC: true,  prefWeekendA: 3 },
-      { name: "Kotwica",     role: "rotB", slot: 4, canB: true,  canC: true,  prefWeekendA: 3 },
-      { name: "Kowolik",     role: "res",  slot: -1, canB: true, canC: true,  prefWeekendA: 0 },
-      { name: "Górka",       role: "res",  slot: -1, canB: true, canC: true,  prefWeekendA: 0 },
-      { name: "Zmuda",       role: "lead", slot: -1, canB: false, canC: false, prefWeekendA: 0 }
-    ];
-
-    const EMP_BY_NAME = Object.fromEntries(EMPLOYEES.map(e => [e.name, e]));
-
-    // 5-tygodniowe sloty rotacji (ruch "w górę tabeli": 4 -> 3 -> 2 -> 1 -> 0 -> 4)
-    const ROT_SLOTS = [
-      { b: "Maleszewski", c: "Maleszewski" }, // slot 0
-      { b: "Sobel",       c: "Sobel" },       // slot 1
-      { b: "Kurpiel",     c: "Kurpiel" },     // slot 2
-      { b: "Krajs",       c: "Krajs" },       // slot 3
-      { b: "Kotwica",     c: "Kowol" }        // slot 4 (Kotwica B, Kowol C)
     ];
 
     // Godziny zmian (relatywnie do 00:00 danego dnia)
@@ -583,26 +680,130 @@
       C: [22, 30] // kończy się 06:00 następnego dnia
     };
 
-    // Ostatnie 7 dni grudnia 2026 (25..31.12.2026) — punkt startowy z archiwum Z2-E
-    const DEC_2026_END = {
-      "Maleszewski": ["",  "",  "",  "",  "",  "",  ""],
-      "Sobel":       ["",  "B", "B", "B", "B", "B", "B"],
-      "Kurpiel":     ["",  "",  "C", "C", "C", "C", "C"],
-      "Krajs":       ["C", "",  "",  "",  "",  "",  ""],
-      "Kowol":       ["",  "",  "",  "A", "",  "A", "A"],
-      "Kotwica":     ["B", "",  "",  "",  "A", "A", "A"],
-      "Kowolik":     ["A", "",  "",  "A", "",  "A", "A"],
-      "Górka":       ["",  "A", "A", "",  "A", "A", "A"],
-      "Zmuda":       ["",  "C", "",  "A", "A", "",  ""]
+    // Tryby rotacji dostępne w Ustawieniach zespołu:
+    // - "full"   : Pełna rotacja B -> C (1 slot rotacyjny)
+    // - "half_c" : Pół rotacji: tylko zmiana C (wspólny slot z partnerem half_b)
+    // - "half_b" : Pół rotacji: zmiana B + dzielone C (wspólny slot z partnerem half_c)
+    // - "day_a"  : Tylko zmiana A (rezerwowy / dniówkowy — pierwszy do zastępstw)
+    // - "lead"   : Brygadzista (tylko zmiana A — oszczędzany przy zastępstwach)
+    function createDefaultTeamConfig() {
+      return [
+        { id: "emp_1", name: "Pracownik 1", mode: "full",   partnerId: "" },
+        { id: "emp_2", name: "Pracownik 2", mode: "full",   partnerId: "" },
+        { id: "emp_3", name: "Pracownik 3", mode: "full",   partnerId: "" },
+        { id: "emp_4", name: "Pracownik 4", mode: "full",   partnerId: "" },
+        { id: "emp_5", name: "Pracownik 5", mode: "half_c", partnerId: "emp_6" },
+        { id: "emp_6", name: "Pracownik 6", mode: "half_b", partnerId: "emp_5" },
+        { id: "emp_7", name: "Pracownik 7", mode: "day_a",  partnerId: "" },
+        { id: "emp_8", name: "Pracownik 8", mode: "lead",   partnerId: "" }
+      ];
+    }
+
+    // Domyślne 7 dni startowych (grudzień 2026) powiązane z ID pracownika (emp_1..emp_8)
+    const DEFAULT_DEC_2026_END_BY_ID = {
+      "emp_1": ["",  "",  "",  "",  "",  "",  ""],
+      "emp_2": ["",  "B", "B", "B", "B", "B", "B"],
+      "emp_3": ["",  "",  "C", "C", "C", "C", "C"],
+      "emp_4": ["C", "",  "",  "",  "",  "",  ""],
+      "emp_5": ["",  "",  "",  "A", "",  "A", "A"],
+      "emp_6": ["B", "",  "",  "",  "A", "A", "A"],
+      "emp_7": ["A", "",  "",  "A", "",  "A", "A"],
+      "emp_8": ["",  "C", "",  "A", "A", "",  ""]
     };
 
     function deepCopyObj(obj) {
       return JSON.parse(JSON.stringify(obj));
     }
 
-    function clonePrevEnd(src) {
+    // Buduje listę pracowników oraz 5-tygodniowe sloty rotacji na podstawie DB.teamConfig
+    function getTeamModel() {
+      const cfg = Array.isArray(DB.teamConfig) && DB.teamConfig.length > 0
+        ? DB.teamConfig
+        : createDefaultTeamConfig();
+
+      const byId = Object.fromEntries(cfg.map(m => [m.id, m]));
+      const usedInSlot = new Set();
+      const slots = [];
+      const slotIndexById = {};
+      const configErrors = [];
+
+      for (const m of cfg) {
+        if (m.mode === "full") {
+          const idx = slots.length;
+          slots.push({ b: m.name, c: m.name, bId: m.id, cId: m.id });
+          slotIndexById[m.id] = idx;
+          usedInSlot.add(m.id);
+        } else if (m.mode === "half_b" || m.mode === "half_c") {
+          if (usedInSlot.has(m.id)) continue;
+          const partner = m.partnerId ? byId[m.partnerId] : null;
+          if (!partner || partner.id === m.id || (partner.mode !== "half_b" && partner.mode !== "half_c")) {
+            configErrors.push(`${m.name}: tryb „pół rotacji” wymaga wskazania poprawnego partnera pół-rotacji.`);
+            const idx = slots.length;
+            slots.push({ b: m.name, c: m.name, bId: m.id, cId: m.id });
+            slotIndexById[m.id] = idx;
+            usedInSlot.add(m.id);
+          } else {
+            const bEmp = m.mode === "half_b" ? m : (partner.mode === "half_b" ? partner : m);
+            const cEmp = bEmp.id === m.id ? partner : m;
+            const idx = slots.length;
+            slots.push({ b: bEmp.name, c: cEmp.name, bId: bEmp.id, cId: cEmp.id });
+            slotIndexById[m.id] = idx;
+            slotIndexById[partner.id] = idx;
+            usedInSlot.add(m.id);
+            usedInSlot.add(partner.id);
+          }
+        }
+      }
+
+      if (slots.length > 5) {
+        configErrors.push(
+          `Przekroczono maksymalną liczbę 5 slotów rotacyjnych (obecnie: ${slots.length} slotów)! ` +
+          `Silnik jest zaprojektowany pod sztywny cykl 5-tygodniowy — zmiana liczby rotacji wykracza poza zakres i wymaga ingerencji programisty.`
+        );
+      } else if (slots.length < 5) {
+        configErrors.push(
+          `Zdefiniowano ${slots.length} z 5 slotów rotacyjnych. Aby pełny cykl 5-tygodniowy działał równomiernie, uzupełnij zespół do 5 slotów rotacyjnych.`
+        );
+      }
+
+      const employees = cfg.map((m, idx) => {
+        const isLead = m.mode === "lead";
+        const isDay = m.mode === "day_a";
+        const canB = m.mode === "full" || m.mode === "half_b" || m.mode === "day_a";
+        const canC = m.mode === "full" || m.mode === "half_c" || m.mode === "half_b" || m.mode === "day_a";
+        const role = isLead ? "lead" : (isDay ? "res" : (m.mode === "half_c" ? "rotC" : (m.mode === "half_b" ? "rotB" : "rot")));
+        const prefWeekendA = isLead ? 0 : (isDay ? 1 : (m.mode === "half_c" || m.mode === "half_b" ? 3 : 2));
+        return {
+          id: m.id,
+          lp: idx + 1,
+          name: m.name,
+          mode: m.mode,
+          partnerId: m.partnerId || "",
+          role,
+          slot: slotIndexById[m.id] !== undefined ? slotIndexById[m.id] : -1,
+          canB,
+          canC,
+          prefWeekendA
+        };
+      });
+
+      const empByName = Object.fromEntries(employees.map(e => [e.name, e]));
+      return { employees, empByName, slots: slots.slice(0, 5), allSlotsCount: slots.length, configErrors };
+    }
+
+    function buildDefaultPrevEnd() {
+      const { employees } = getTeamModel();
       const out = {};
-      for (const e of EMPLOYEES) {
+      for (const e of employees) {
+        out[e.name] = DEFAULT_DEC_2026_END_BY_ID[e.id] ? [...DEFAULT_DEC_2026_END_BY_ID[e.id]] : ["", "", "", "", "", "", ""];
+      }
+      return out;
+    }
+
+    function clonePrevEnd(src) {
+      const { employees } = getTeamModel();
+      const out = {};
+      for (const e of employees) {
         out[e.name] = src && src[e.name] ? [...src[e.name]] : ["", "", "", "", "", "", ""];
       }
       return out;
@@ -610,6 +811,7 @@
 
     // Stan aplikacji
     const STATE = {
+      activeTab: "schedule",  // "schedule" | "settings"
       year: 2027,
       month: 1,
       status: "roboczy",      // "roboczy" | "obowiazujacy"
@@ -621,29 +823,34 @@
       activeManualBrush: "L4",
       isMouseDown: false,
       prevEndLabel: "Grudzień 2026 (7 dni startowych)",
-      prevEnd: clonePrevEnd(DEC_2026_END),
-      locks: {},              // locks[empName][day] = "U"|"BO"|"Z?"|"OFF"|"NO_A"|"A"|"B"|"C"
-      lockBackups: {},        // lockBackups[empName][day] = wartość komórki SPRZED postawienia prośby (dla Gumki!)
+      prevEnd: {},
+      locks: {},              // locks[empName][day] = "U"|"L4"|"BO"|"Z?"|"OFF"|"NO_A"|"A"|"B"|"C"
+      lockBackups: {},        // lockBackups[empName][day] = wartość komórki SPRZED postawienia prośby
+      planL4Overrides: {},    // planL4Overrides[empName] = { subEmp: string | "AUTO" | "MANUAL" }
       grid: {},               // grid[empName][day] = "A"|"B"|"C"|"U"|"BO"|"UO"|"L4"|"W"|"Zx"|""
       swapFirst: null,        // { emp, day } przy narzędziu Szybka zamiana
       undoStack: [],          // Historia cofania (Ctrl+Z)
-      requestWarnings: [],    // Komunikaty dlaczego nie można spełnić części próśb (np. nadmiar Z?)
+      requestWarnings: [],    // Komunikaty dlaczego nie można spełnić części próśb
       pendingRegenAction: null,
       lastSolveMs: 0,
       lastSolveInfo: ""
     };
 
     // =========================================================================
-    // 1B. TRWAŁA BAZA MIESIĘCY (localStorage + plik baza_planow_z2e.json)
+    // 1B. TRWAŁA BAZA MIESIĘCY I USTAWIEŃ (localStorage + autozapis JSON na dysku)
     // =========================================================================
-    const DB_STORAGE_KEY = "z2e_baza_planow_v1";
+    const DB_STORAGE_KEY = "z2_knurow_baza_planow_v2";
     let JSON_FILE_HANDLE = null; // File System Access API (Chrome/Edge — nadpisywanie w miejscu)
+    let JSON_AUTOSAVE_ENABLED = true;
+    let jsonAutoSaveTimer = null;
 
     let DB = {
-      version: 1,
-      unit: 'Elektrociepłownia "Knurów" — Oddział Z2-E',
-      startDec2026: clonePrevEnd(DEC_2026_END),
-      months: {} // klucz "YYYY-MM": { year, month, status, isEmptySheet, grid, locks, updatedAt }
+      version: 2,
+      unit: "Z-2 Knurów",
+      author: "Made By Krystian Kowolik 2026",
+      teamConfig: createDefaultTeamConfig(),
+      startDec2026: null,
+      months: {} // klucz "YYYY-MM": { year, month, status, isEmptySheet, grid, locks, planL4Overrides, updatedAt }
     };
 
     function monthKey(y, m) {
@@ -654,30 +861,86 @@
       return m === 1 ? { year: y - 1, month: 12 } : { year: y, month: m - 1 };
     }
 
+    function updateFileStatusBadge(customMsg = null) {
+      const badge = document.getElementById("db-file-status");
+      const toggleBtn = document.getElementById("btn-toggle-autosave");
+      if (toggleBtn) {
+        toggleBtn.textContent = JSON_AUTOSAVE_ENABLED ? "Autozapis JSON: WŁ." : "Autozapis JSON: WYŁ.";
+        toggleBtn.className = JSON_AUTOSAVE_ENABLED
+          ? "px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition cursor-pointer"
+          : "px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 transition cursor-pointer";
+      }
+      if (!badge) return;
+      if (customMsg) {
+        badge.textContent = customMsg;
+        return;
+      }
+      if (JSON_FILE_HANDLE) {
+        badge.textContent = JSON_AUTOSAVE_ENABLED
+          ? `Autozapis JSON: ${JSON_FILE_HANDLE.name} ✓`
+          : `Podpięto: ${JSON_FILE_HANDLE.name} (zapis ręczny)`;
+        badge.className = "text-[11px] font-bold text-emerald-800 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200";
+      } else {
+        badge.textContent = "Pamięć lokalna (podłącz JSON przyciskiem 💾)";
+        badge.className = "text-[11px] font-semibold text-slate-500 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200";
+      }
+    }
+
+    // Automatyczny zapis do podpiętego pliku JSON na dysku (debounced 500 ms)
+    function scheduleJsonAutoSave() {
+      if (!JSON_FILE_HANDLE || !JSON_AUTOSAVE_ENABLED) return;
+      if (jsonAutoSaveTimer) clearTimeout(jsonAutoSaveTimer);
+      jsonAutoSaveTimer = setTimeout(async () => {
+        try {
+          const writable = await JSON_FILE_HANDLE.createWritable();
+          await writable.write(JSON.stringify(DB, null, 2));
+          await writable.close();
+          const nowStr = new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+          updateFileStatusBadge(`Autozapis JSON: ${JSON_FILE_HANDLE.name} (${nowStr}) ✓`);
+        } catch (_) {
+          // Utrata uprawnień do uchwytu po przeładowaniu — poinformuj subtelnie
+          JSON_FILE_HANDLE = null;
+          updateFileStatusBadge("Pamięć lokalna (kliknij 💾 aby odnowić autozapis pliku)");
+        }
+      }, 500);
+    }
+
     function saveDBToLocalStorage() {
       try {
         localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(DB));
       } catch (_) {
         // Ignoruj ograniczenia pamięci w trybie prywatnym
       }
+      scheduleJsonAutoSave();
     }
 
     function loadDBFromLocalStorage() {
       try {
         const raw = localStorage.getItem(DB_STORAGE_KEY);
-        if (!raw) return;
+        if (!raw) {
+          DB.teamConfig = createDefaultTeamConfig();
+          DB.startDec2026 = buildDefaultPrevEnd();
+          return;
+        }
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object" && parsed.months) {
-          DB.months = parsed.months;
-          if (parsed.startDec2026) DB.startDec2026 = clonePrevEnd(parsed.startDec2026);
+        if (parsed && typeof parsed === "object") {
+          if (Array.isArray(parsed.teamConfig) && parsed.teamConfig.length > 0) {
+            DB.teamConfig = parsed.teamConfig;
+          } else {
+            DB.teamConfig = createDefaultTeamConfig();
+          }
+          DB.months = parsed.months || {};
+          DB.startDec2026 = parsed.startDec2026 ? clonePrevEnd(parsed.startDec2026) : buildDefaultPrevEnd();
         }
       } catch (_) {
-        // Uszkodzony zapis — użyj czystej bazy
+        DB.teamConfig = createDefaultTeamConfig();
+        DB.startDec2026 = buildDefaultPrevEnd();
       }
     }
 
     function hasAnyLocksOrGridData() {
-      for (const e of EMPLOYEES) {
+      const { employees } = getTeamModel();
+      for (const e of employees) {
         if (STATE.locks[e.name] && Object.keys(STATE.locks[e.name]).length > 0) return true;
         if (STATE.grid[e.name] && Object.values(STATE.grid[e.name]).some(v => v !== "")) return true;
       }
@@ -685,8 +948,9 @@
     }
 
     function createEmptyGrid(daysCount) {
+      const { employees } = getTeamModel();
       const g = {};
-      for (const e of EMPLOYEES) {
+      for (const e of employees) {
         g[e.name] = {};
         for (let d = 1; d <= daysCount; d++) g[e.name][d] = "";
       }
@@ -694,9 +958,11 @@
     }
 
     function resetLocks() {
+      const { employees } = getTeamModel();
       STATE.locks = {};
       STATE.lockBackups = {};
-      for (const e of EMPLOYEES) {
+      STATE.planL4Overrides = {};
+      for (const e of employees) {
         STATE.locks[e.name] = {};
         STATE.lockBackups[e.name] = {};
       }
@@ -716,6 +982,7 @@
         isEmptySheet: STATE.isEmptySheet,
         grid: deepCopyObj(STATE.grid),
         locks: deepCopyObj(STATE.locks),
+        planL4Overrides: deepCopyObj(STATE.planL4Overrides || {}),
         updatedAt: new Date().toISOString()
       };
       saveDBToLocalStorage();
@@ -723,8 +990,9 @@
     }
 
     function extractLast7DaysFromGrid(gridObj, daysCount) {
+      const { employees } = getTeamModel();
       const out = {};
-      for (const e of EMPLOYEES) {
+      for (const e of employees) {
         const arr = [];
         for (let d = daysCount - 6; d <= daysCount; d++) {
           const v = (gridObj[e.name] && gridObj[e.name][d]) || "";
@@ -748,7 +1016,7 @@
       }
       if (year === 2027 && month === 1) {
         return {
-          prevEnd: clonePrevEnd(DB.startDec2026 || DEC_2026_END),
+          prevEnd: clonePrevEnd(DB.startDec2026 || buildDefaultPrevEnd()),
           label: "Grudzień 2026 (7 dni startowych)"
         };
       }
@@ -758,13 +1026,14 @@
       };
     }
 
-    // Zlicza dni wolne (żółte) przepracowane w tym samym roku poza bieżącym miesiącem (do wyrównywania rocznego!)
+    // Zlicza dni wolne (żółte) przepracowane w tym samym roku poza bieżącym miesiącem
     function getYtdYellowCounts(year, excludeMonth) {
-      const totals = Object.fromEntries(EMPLOYEES.map(e => [e.name, 0]));
+      const { employees } = getTeamModel();
+      const totals = Object.fromEntries(employees.map(e => [e.name, 0]));
       for (const rec of Object.values(DB.months)) {
         if (!rec || rec.year !== year || rec.month === excludeMonth || rec.isEmptySheet || !rec.grid) continue;
         const mInfo = getMonthInfo(rec.year, rec.month);
-        for (const e of EMPLOYEES) {
+        for (const e of employees) {
           const row = rec.grid[e.name] || {};
           for (const yd of mInfo.yellowDays) {
             if (isWorkShift(row[yd])) totals[e.name]++;
@@ -820,8 +1089,8 @@
           const writable = await JSON_FILE_HANDLE.createWritable();
           await writable.write(jsonText);
           await writable.close();
-          document.getElementById("db-file-status").textContent = `Zapisano: ${JSON_FILE_HANDLE.name} ✓`;
-          showToast(`Zapisano plan i bazę (${Object.keys(DB.months).length} mies.) w pliku ${JSON_FILE_HANDLE.name}.`);
+          updateFileStatusBadge();
+          showToast(`Zapisano plan i ustawienia zespołu w ${JSON_FILE_HANDLE.name}. Od teraz kolejne zmiany będą zapisywać się do tego pliku automatycznie.`);
           return;
         }
       } catch (err) {
@@ -838,7 +1107,7 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast(`Pobrano plik baza_planow_z2e.json (${Object.keys(DB.months).length} mies.). Możesz trzymać go obok pliku HTML lub w Dokumentach.`);
+      showToast(`Pobrano plik baza_planow_z2e.json (${Object.keys(DB.months).length} mies.).`);
     }
 
     async function loadDBFromJsonFile() {
@@ -872,14 +1141,24 @@
     function importJsonText(text, sourceName) {
       try {
         const parsed = JSON.parse(text);
-        if (!parsed || typeof parsed !== "object" || !parsed.months) {
-          showToast("Wybrany plik nie ma poprawnej struktury bazy planów Z2-E.", true);
+        if (!parsed || typeof parsed !== "object" || (!parsed.months && !parsed.teamConfig)) {
+          showToast("Wybrany plik nie ma poprawnej struktury bazy planów Z-2 Knurów.", true);
           return;
         }
-        DB.months = { ...DB.months, ...parsed.months };
-        if (parsed.startDec2026) DB.startDec2026 = clonePrevEnd(parsed.startDec2026);
+        if (Array.isArray(parsed.teamConfig) && parsed.teamConfig.length > 0) {
+          DB.teamConfig = parsed.teamConfig;
+        }
+        if (parsed.months) {
+          DB.months = { ...DB.months, ...parsed.months };
+        }
+        if (parsed.startDec2026) {
+          DB.startDec2026 = clonePrevEnd(parsed.startDec2026);
+        }
         saveDBToLocalStorage();
-        document.getElementById("db-file-status").textContent = `Wczytano: ${sourceName} ✓`;
+        updateFileStatusBadge();
+        renderRotationStartDropdown();
+        renderSettingsTable();
+
         const keys = Object.keys(DB.months).sort();
         const curKey = monthKey(STATE.year, STATE.month);
         if (DB.months[curKey]) {
@@ -888,9 +1167,9 @@
           const last = DB.months[keys[keys.length - 1]];
           openMonth(last.year, last.month, false);
         } else {
-          renderAll();
+          openMonth(STATE.year, STATE.month, false);
         }
-        showToast(`Wczytano bazę z pliku ${sourceName} (${Object.keys(DB.months).length} mies.).`);
+        showToast(`Wczytano bazę i skład zespołu z pliku ${sourceName}. Autozapis do pliku jest aktywny.`);
       } catch (err) {
         showToast("Błąd odczytu pliku JSON: " + err.message, true);
       }
@@ -902,20 +1181,174 @@
         const resp = await fetch("./baza_planow_z2e.json", { cache: "no-store" });
         if (!resp.ok) return;
         const parsed = await resp.json();
-        if (parsed && parsed.months) {
-          // Łącz bez nadpisywania nowszych zmian lokalnych
-          for (const [k, rec] of Object.entries(parsed.months)) {
-            if (!DB.months[k] || (rec.updatedAt && (!DB.months[k].updatedAt || rec.updatedAt > DB.months[k].updatedAt))) {
-              DB.months[k] = rec;
+        if (parsed && (parsed.months || parsed.teamConfig)) {
+          if (Array.isArray(parsed.teamConfig) && parsed.teamConfig.length > 0 && !localStorage.getItem(DB_STORAGE_KEY)) {
+            DB.teamConfig = parsed.teamConfig;
+          }
+          if (parsed.months) {
+            for (const [k, rec] of Object.entries(parsed.months)) {
+              if (!DB.months[k] || (rec.updatedAt && (!DB.months[k].updatedAt || rec.updatedAt > DB.months[k].updatedAt))) {
+                DB.months[k] = rec;
+              }
             }
           }
           if (parsed.startDec2026) DB.startDec2026 = clonePrevEnd(parsed.startDec2026);
           saveDBToLocalStorage();
-          document.getElementById("db-file-status").textContent = "Zsynchronizowano z baza_planow_z2e.json ✓";
+          updateFileStatusBadge("Zsynchronizowano z baza_planow_z2e.json ✓");
         }
       } catch (_) {
         // Brak pliku w repo — nic nie szkodzi
       }
+    }
+
+    // =========================================================================
+    // 1C. PODSTRONA USTAWIEŃ POCZĄTKOWYCH ZESPOŁU I ROTACJI
+    // =========================================================================
+    function switchMainTab(tabName) {
+      STATE.activeTab = tabName;
+      const btnSched = document.getElementById("nav-tab-schedule");
+      const btnSett = document.getElementById("nav-tab-settings");
+      const schedControls = document.getElementById("schedule-controls-wrap");
+      const schedWorkspace = document.getElementById("schedule-workspace");
+      const settView = document.getElementById("settings-view-wrap");
+
+      if (tabName === "settings") {
+        btnSett.className = "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 shadow-sm transition cursor-pointer";
+        btnSched.className = "px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer";
+        schedControls.classList.add("hidden");
+        schedWorkspace.classList.add("hidden");
+        settView.classList.remove("hidden");
+        renderSettingsTable();
+      } else {
+        btnSched.className = "px-3 py-1.5 rounded-lg text-xs font-extrabold bg-white text-slate-900 shadow-sm transition cursor-pointer";
+        btnSett.className = "px-3 py-1.5 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition cursor-pointer";
+        settView.classList.add("hidden");
+        schedControls.classList.remove("hidden");
+        schedWorkspace.classList.remove("hidden");
+        renderRotationStartDropdown();
+        renderAll();
+      }
+    }
+
+    function renderRotationStartDropdown() {
+      const sel = document.getElementById("sel-rot-start");
+      if (!sel) return;
+      const { slots } = getTeamModel();
+      const prevVal = STATE.rotStartMode;
+      let opts = `<option value="auto">Auto (ciągłość z poprz. mies.)</option>`;
+      slots.forEach((s, idx) => {
+        const label = s.b === s.c ? s.b : `${s.b} (+ ${s.c} na C)`;
+        opts += `<option value="${idx}">Slot ${idx + 1}: ${label}</option>`;
+      });
+      sel.innerHTML = opts;
+      sel.value = [...sel.options].some(o => o.value === prevVal) ? prevVal : "auto";
+    }
+
+    // Zmiana nazwiska pracownika z jednoczesną migracją kluczy w bieżącym arkuszu i zapisanych miesiącach
+    function renameEmployeeEverywhere(oldName, newName) {
+      if (!oldName || !newName || oldName === newName) return;
+      const migrateMap = (obj) => {
+        if (!obj || typeof obj !== "object") return;
+        if (Object.prototype.hasOwnProperty.call(obj, oldName) && !Object.prototype.hasOwnProperty.call(obj, newName)) {
+          obj[newName] = obj[oldName];
+          delete obj[oldName];
+        }
+      };
+      migrateMap(STATE.grid);
+      migrateMap(STATE.locks);
+      migrateMap(STATE.lockBackups);
+      migrateMap(STATE.prevEnd);
+      migrateMap(STATE.planL4Overrides);
+      migrateMap(DB.startDec2026);
+      for (const rec of Object.values(DB.months)) {
+        if (!rec) continue;
+        migrateMap(rec.grid);
+        migrateMap(rec.locks);
+        migrateMap(rec.planL4Overrides);
+      }
+    }
+
+    function renderSettingsTable() {
+      const model = getTeamModel();
+      const tbody = document.getElementById("settings-team-tbody");
+      const counterEl = document.getElementById("settings-slot-counter");
+      const bannerEl = document.getElementById("settings-validation-banner");
+
+      const slotCnt = model.allSlotsCount;
+      if (slotCnt === 5 && model.configErrors.length === 0) {
+        counterEl.textContent = `Sloty rotacyjne: 5 / 5 ✓ (Optymalny cykl 5-tygodniowy)`;
+        counterEl.className = "px-3.5 py-2 rounded-xl border text-xs font-extrabold bg-emerald-50 border-emerald-300 text-emerald-900";
+      } else if (slotCnt > 5) {
+        counterEl.textContent = `✕ Przekroczono limit: ${slotCnt} / 5 slotów rotacyjnych!`;
+        counterEl.className = "px-3.5 py-2 rounded-xl border text-xs font-extrabold bg-red-100 border-red-300 text-red-900";
+      } else {
+        counterEl.textContent = `⚠ Sloty rotacyjne: ${slotCnt} / 5`;
+        counterEl.className = "px-3.5 py-2 rounded-xl border text-xs font-extrabold bg-amber-50 border-amber-300 text-amber-900";
+      }
+
+      if (model.configErrors.length > 0) {
+        bannerEl.innerHTML = `<div class="font-extrabold">⚠ Uwaga dotycząca konfiguracji rotacji:</div>` +
+          model.configErrors.map(err => `<div>• ${err}</div>`).join("");
+        bannerEl.className = slotCnt > 5
+          ? "px-4 py-3 rounded-xl border text-xs space-y-1 bg-red-50 border-red-300 text-red-900 font-semibold"
+          : "px-4 py-3 rounded-xl border text-xs space-y-1 bg-amber-50 border-amber-300 text-amber-950 font-semibold";
+      } else {
+        bannerEl.classList.add("hidden");
+      }
+
+      const cfg = DB.teamConfig;
+      tbody.innerHTML = cfg.map((m, idx) => {
+        const isHalf = m.mode === "half_b" || m.mode === "half_c";
+        const partnerOptions = cfg
+          .filter(other => other.id !== m.id && (other.mode === "half_b" || other.mode === "half_c"))
+          .map(other => `<option value="${other.id}" ${m.partnerId === other.id ? "selected" : ""}>${other.name}</option>`)
+          .join("");
+
+        const partnerCell = isHalf
+          ? `<select data-set-partner="${m.id}" class="w-full px-2.5 py-1.5 rounded-lg border ${m.partnerId ? "border-slate-300" : "border-red-400 bg-red-50"} bg-white text-xs font-semibold text-slate-900">
+               <option value="">-- Wybierz partnera 1/2 --</option>
+               ${partnerOptions}
+             </select>`
+          : `<span class="text-slate-400 italic text-[11px]">Nie dotyczy</span>`;
+
+        let permBadge = "";
+        if (m.mode === "full") permBadge = `<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold text-[10px]">Slot ${model.employees[idx].slot + 1}: A / B / C</span>`;
+        else if (m.mode === "half_c") permBadge = `<span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold text-[10px]">Slot ${model.employees[idx].slot + 1} (1/2): A i C (bez B)</span>`;
+        else if (m.mode === "half_b") permBadge = `<span class="px-2 py-0.5 rounded bg-blue-100 text-blue-900 font-bold text-[10px]">Slot ${model.employees[idx].slot + 1} (1/2): A, B i dzielone C</span>`;
+        else if (m.mode === "day_a") permBadge = `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold text-[10px]">Zmiana A + zastępstwa</span>`;
+        else if (m.mode === "lead") permBadge = `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">Brygadzista (tylko A)</span>`;
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 text-center font-extrabold text-slate-500">${idx + 1}</td>
+            <td class="px-3 py-2">
+              <input type="text" data-set-name="${m.id}" value="${m.name.replace(/"/g, "&quot;")}"
+                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+            </td>
+            <td class="px-3 py-2">
+              <select data-set-mode="${m.id}" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900">
+                <option value="full"   ${m.mode === "full"   ? "selected" : ""}>Pełna rotacja (B → C)</option>
+                <option value="half_c" ${m.mode === "half_c" ? "selected" : ""}>Pół rotacji: tylko C (z partnerem)</option>
+                <option value="half_b" ${m.mode === "half_b" ? "selected" : ""}>Pół rotacji: B + C (z partnerem)</option>
+                <option value="day_a"  ${m.mode === "day_a"  ? "selected" : ""}>Tylko zmiana A (rezerwowy)</option>
+                <option value="lead"   ${m.mode === "lead"   ? "selected" : ""}>Brygadzista (tylko zmiana A)</option>
+              </select>
+            </td>
+            <td class="px-3 py-2">${partnerCell}</td>
+            <td class="px-3 py-2 text-center">${permBadge}</td>
+            <td class="px-3 py-2 text-center">
+              <div class="inline-flex items-center gap-1">
+                <button type="button" data-move-emp="${m.id}" data-dir="-1" ${idx === 0 ? "disabled" : ""}
+                  class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-30 font-bold cursor-pointer" title="Przesuń wyżej">↑</button>
+                <button type="button" data-move-emp="${m.id}" data-dir="1" ${idx === cfg.length - 1 ? "disabled" : ""}
+                  class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-30 font-bold cursor-pointer" title="Przesuń niżej">↓</button>
+                <button type="button" data-del-emp="${m.id}" ${cfg.length <= 6 ? "disabled" : ""}
+                  class="px-2 py-1 rounded border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 disabled:opacity-30 font-bold cursor-pointer" title="Usuń pracownika">✕</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
     }
 
     // =========================================================================
@@ -977,7 +1410,7 @@
       const redDays = new Set();
       const yellowDays = new Set();
       const workDays = [];
-      const dow = {}; // 0=Nd, 1=Pn, ..., 6=Sb
+      const dow = {};
       let satHolidayCount = 0;
       const satHolidays = [];
 
@@ -1004,7 +1437,6 @@
 
       const norma = workDays.length - satHolidayCount;
 
-      // Tygodnie kalendarzowe (Pn..Nd) na potrzeby kontroli 35h odpoczynku tygodniowego
       const weeks = [];
       let curStart = 1;
       for (let d = 1; d <= daysCount; d++) {
@@ -1028,10 +1460,6 @@
       return val === "A" || val === "B" || val === "C";
     }
 
-    function isAbsenceNorm(val) {
-      return val === "U" || val === "BO" || val === "UO" || val === "L4";
-    }
-
     function mulberry32(seed) {
       let a = seed >>> 0;
       return function () {
@@ -1043,7 +1471,6 @@
       };
     }
 
-    // Zwraca zmianę ("A"|"B"|"C"|"") w dniu d (-6..daysCount), korzystając z prevTail dla d <= 0
     function getShiftAt(d, row, prevTail) {
       if (d <= 0) {
         const idx = d + 6;
@@ -1053,17 +1480,15 @@
         }
         return "";
       }
-      const v = row[d] || "";
+      const v = (row && row[d]) || "";
       return isWorkShift(v) ? v : "";
     }
 
-    // Sprawdza, czy wstawienie zmiany `shift` w dniu `day` spełnia 11h dobowo oraz 48h C->A
     function respectsDailyRestAt(empName, day, shift, row, prevTail, daysCount, strictCtoA = true) {
       const [st, en] = SHIFT_HOURS[shift];
       const curSt = day * 24 + st;
       const curEn = day * 24 + en;
 
-      // Sprawdź najbliższą poprzednią zmianę (do 3 dni wstecz)
       for (let d = day - 1; d >= Math.max(-6, day - 3); d--) {
         const ps = getShiftAt(d, row, prevTail);
         if (ps) {
@@ -1075,7 +1500,6 @@
         }
       }
 
-      // Sprawdź najbliższą następną zmianę (do 3 dni w przód)
       for (let d = day + 1; d <= Math.min(daysCount, day + 3); d++) {
         const ns = getShiftAt(d, row, prevTail);
         if (ns) {
@@ -1090,7 +1514,6 @@
       return true;
     }
 
-    // Wylicza najdłuższy ciągły odpoczynek (w godzinach) przypadający na tydzień [ws..we]
     function computeWeekRest(ws, we, row, prevTail, daysCount) {
       const intervals = [];
       for (let d = -6; d <= daysCount; d++) {
@@ -1123,9 +1546,11 @@
     // 4. DETERMINISTYCZNY SILNIK UKŁADANIA HARMONOGRAMU (0% AI)
     // =========================================================================
     function detectInitialRotationSlots(info, prevEnd) {
+      const { employees, slots } = getTeamModel();
+      const nSlots = slots.length || 5;
       let contB = null;
       let contC = null;
-      for (const e of EMPLOYEES) {
+      for (const e of employees) {
         const last = (prevEnd[e.name] && prevEnd[e.name][6]) || "";
         if (last === "B") contB = e.name;
         if (last === "C") contC = e.name;
@@ -1133,20 +1558,21 @@
 
       let startBSlot = 0;
       if (STATE.rotStartMode !== "auto") {
-        startBSlot = parseInt(STATE.rotStartMode, 10) % 5;
+        startBSlot = parseInt(STATE.rotStartMode, 10) % nSlots;
       } else if (contB) {
-        const idx = ROT_SLOTS.findIndex(s => s.b === contB);
-        startBSlot = idx >= 0 ? (idx + 4) % 5 : 0; // ruch w górę tabeli (np. Sobel 1 -> Maleszewski 0)
+        const idx = slots.findIndex(s => s.b === contB);
+        startBSlot = idx >= 0 ? (idx + nSlots - 1) % nSlots : 0;
       } else if (contC) {
-        const idx = ROT_SLOTS.findIndex(s => s.c === contC || s.b === contC);
-        startBSlot = idx >= 0 ? (idx + 3) % 5 : 0;
+        const idx = slots.findIndex(s => s.c === contC || s.b === contC);
+        startBSlot = idx >= 0 ? (idx + Math.max(0, nSlots - 2)) % nSlots : 0;
       }
 
       return { contB, contC, startBSlot };
     }
 
     function canTakeShift(empName, day, shift, info, grid, locks, prevEnd, strictCtoA = true) {
-      const emp = EMP_BY_NAME[empName];
+      const { empByName } = getTeamModel();
+      const emp = empByName[empName];
       if (!emp) return false;
       if (shift === "B" && !emp.canB) return false;
       if (shift === "C" && !emp.canC) return false;
@@ -1161,7 +1587,6 @@
         return false;
       }
 
-      // Nie dopuszczaj do ciągu > 7 dni
       let streakLeft = 0;
       for (let d = day - 1; d >= -6; d--) {
         if (getShiftAt(d, grid[empName], prevEnd[empName])) streakLeft++;
@@ -1177,7 +1602,6 @@
       return true;
     }
 
-    // Per-pracownik dopasowanie Zx (w tym ±6 dni dla niedziel) + W (święto w sobotę) + symetryczne rozłożenie Z i W
     function assignZxAndWorkdaysForEmployee(empName, info, empRow, locksRow, prevTail, colACounts, colOffCounts, colWCounts, rng) {
       const row = { ...empRow };
       const workedYellow = [...info.yellowDays].filter(d => isWorkShift(row[d])).sort((a, b) => a - b);
@@ -1326,8 +1750,8 @@
       return row;
     }
 
-    // Lokalna optymalizacja symetrii: przenosi nieobowiązkowe Zx i W z dni "zatłoczonych" na dni o najniższej liczbie Z/W
     function balanceZxAndWSymmetry(info, grid, locks, prevEnd) {
+      const { employees } = getTeamModel();
       function isRowLegallyValid(empName, row) {
         const prevTail = prevEnd[empName] || ["", "", "", "", "", "", ""];
         const intervals = [];
@@ -1360,7 +1784,7 @@
         const off = {}, wCnt = {}, aCnt = {};
         for (const d of info.workDays) {
           let o = 0, wc = 0, ac = 0;
-          for (const e of EMPLOYEES) {
+          for (const e of employees) {
             const v = grid[e.name][d] || "";
             if (v === "W") { o++; wc++; }
             else if (v.startsWith("Z")) { o++; }
@@ -1381,7 +1805,7 @@
         for (const srcDay of crowdedDays) {
           if (off[srcDay] <= 1 && wCnt[srcDay] <= 1) continue;
 
-          for (const e of EMPLOYEES) {
+          for (const e of employees) {
             const name = e.name;
             const val = grid[name][srcDay] || "";
             if (!(val === "W" || val.startsWith("Z"))) continue;
@@ -1423,24 +1847,24 @@
       }
     }
 
-    // Analiza wykonalności próśb Z? / WOLNE / U (wyjaśnia użytkownikowi DLACZEGO czegoś nie da się spełnić)
     function diagnoseRequestIssues(info, locks, grid) {
+      const { employees } = getTeamModel();
       const warnings = [];
       const totalYellowDays = info.yellowDays.size;
-      const fairMaxYellow = Math.ceil((totalYellowDays * 3) / EMPLOYEES.length);
+      const fairMaxYellow = Math.ceil((totalYellowDays * 3) / employees.length);
 
       for (const d of info.workDays) {
         const offReqs = [];
-        for (const e of EMPLOYEES) {
+        for (const e of employees) {
           const lv = (locks[e.name] || {})[d] || "";
           if (["U", "BO", "UO", "L4", "Z?", "OFF", "NO_A"].includes(lv)) offReqs.push(e.name);
         }
-        if (offReqs.length >= 6) {
+        if (offReqs.length >= Math.max(4, employees.length - 3)) {
           warnings.push(`Dzień roboczy ${d}.${String(info.month).padStart(2, "0")}: aż ${offReqs.length} osób ma zaznaczoną prośbę o wolne/urlop/Z? (${offReqs.join(", ")}) — przy 2 osobach na B i C na zmianie A zostaje zbyt mało pracowników.`);
         }
       }
 
-      for (const e of EMPLOYEES) {
+      for (const e of employees) {
         const name = e.name;
         const el = locks[name] || {};
         const reqZDays = info.workDays.filter(d => el[d] === "Z?");
@@ -1475,54 +1899,70 @@
 
     function solveSchedule(year, month, locks, prevEnd, variantSeed = 0) {
       const t0 = performance.now();
+      const model = getTeamModel();
+      const { employees, slots } = model;
+      const nSlots = slots.length || 5;
       const info = getMonthInfo(year, month);
       const ytdOther = getYtdYellowCounts(year, month);
       const { contB, contC, startBSlot } = detectInitialRotationSlots(info, prevEnd);
 
       const totalYellowSlots = info.yellowDays.size * 3;
-      const targetMaxYellow = Math.ceil(totalYellowSlots / EMPLOYEES.length);
-      const optimalSpread = totalYellowSlots % EMPLOYEES.length === 0 ? 0 : 1;
+      const targetMaxYellow = Math.ceil(totalYellowSlots / employees.length);
+      const optimalSpread = totalYellowSlots % employees.length === 0 ? 0 : 1;
 
       // Wyznacz piątki rozpoczynające nowe tygodnie rotacji B oraz soboty rozpoczynające C
       const bPrefByDay = {};
       const cPrefByDay = {};
 
-      // Wyznacz bloki B (piątek -> czwartek)
       let curBSlot = startBSlot;
       let firstFri = 1;
       while (firstFri <= info.daysCount && info.dow[firstFri] !== 5) firstFri++;
 
-      // Dni przed pierwszym piątkiem: kontynuacja B z poprzedniego miesiąca
       for (let d = 1; d < firstFri; d++) {
-        bPrefByDay[d] = contB || ROT_SLOTS[(startBSlot + 1) % 5].b;
+        bPrefByDay[d] = contB || slots[(startBSlot + 1) % nSlots].b;
       }
-      // Kolejne tygodnie B od pierwszego piątku
       for (let d = firstFri; d <= info.daysCount; d++) {
         if (d > firstFri && info.dow[d] === 5) {
-          curBSlot = (curBSlot + 4) % 5; // ruch w górę tabeli
+          curBSlot = (curBSlot + nSlots - 1) % nSlots;
         }
-        bPrefByDay[d] = ROT_SLOTS[curBSlot].b;
+        bPrefByDay[d] = slots[curBSlot].b;
       }
 
-      // Wyznacz bloki C (sobota -> piątek)
       let firstSat = 1;
       while (firstSat <= info.daysCount && info.dow[firstSat] !== 6) firstSat++;
 
-      // Dni przed pierwszą sobotą: kontynuacja C z poprzedniego miesiąca
       for (let d = 1; d < firstSat; d++) {
-        cPrefByDay[d] = contC || ROT_SLOTS[(startBSlot + 2) % 5].c;
+        cPrefByDay[d] = contC || slots[(startBSlot + Math.min(2, nSlots - 1)) % nSlots].c;
       }
-      // Pierwsza sobota C należy do osoby, która skończyła B tuż przed nią (contB lub slot+1)
       let curCSlot = contB
-        ? ROT_SLOTS.findIndex(s => s.b === contB)
-        : (startBSlot + 1) % 5;
-      if (curCSlot < 0) curCSlot = (startBSlot + 1) % 5;
+        ? slots.findIndex(s => s.b === contB)
+        : (startBSlot + 1) % nSlots;
+      if (curCSlot < 0) curCSlot = (startBSlot + 1) % nSlots;
 
       for (let d = firstSat; d <= info.daysCount; d++) {
         if (d > firstSat && info.dow[d] === 6) {
-          curCSlot = (curCSlot + 4) % 5;
+          curCSlot = (curCSlot + nSlots - 1) % nSlots;
         }
-        cPrefByDay[d] = ROT_SLOTS[curCSlot].c;
+        cPrefByDay[d] = slots[curCSlot].c;
+      }
+
+      // Uwzględnij wskazane przez użytkownika zastępstwa za L4 osoby rotacyjnej na etapie planowania!
+      const overrides = STATE.planL4Overrides || {};
+      for (let d = 1; d <= info.daysCount; d++) {
+        const origB = bPrefByDay[d];
+        if (origB && ((locks[origB] || {})[d] === "L4")) {
+          const ov = overrides[origB];
+          if (ov && ov.subEmp && ov.subEmp !== "AUTO" && ov.subEmp !== "MANUAL") {
+            bPrefByDay[d] = ov.subEmp;
+          }
+        }
+        const origC = cPrefByDay[d];
+        if (origC && ((locks[origC] || {})[d] === "L4")) {
+          const ov = overrides[origC];
+          if (ov && ov.subEmp && ov.subEmp !== "AUTO" && ov.subEmp !== "MANUAL") {
+            cPrefByDay[d] = ov.subEmp;
+          }
+        }
       }
 
       let bestGrid = null;
@@ -1535,7 +1975,7 @@
         const grid = createEmptyGrid(info.daysCount);
 
         // Warstwa 0: Wpisz twarde blokady z próśb (U, BO, UO, L4 oraz wymuszone A/B/C)
-        for (const e of EMPLOYEES) {
+        for (const e of employees) {
           const el = locks[e.name] || {};
           for (let d = 1; d <= info.daysCount; d++) {
             const lv = el[d] || "";
@@ -1547,12 +1987,12 @@
           }
         }
 
-        const yellowCount = Object.fromEntries(EMPLOYEES.map(e => [e.name, 0]));
-        const reqZCount = Object.fromEntries(EMPLOYEES.map(e => [
+        const yellowCount = Object.fromEntries(employees.map(e => [e.name, 0]));
+        const reqZCount = Object.fromEntries(employees.map(e => [
           e.name,
           info.workDays.filter(d => ((locks[e.name] || {})[d] || "") === "Z?").length
         ]));
-        for (const e of EMPLOYEES) {
+        for (const e of employees) {
           for (const yd of info.yellowDays) {
             if (isWorkShift(grid[e.name][yd])) yellowCount[e.name]++;
           }
@@ -1563,110 +2003,114 @@
           const isYellow = info.yellowDays.has(d);
 
           // 1a. Zmiana C
-          if (!EMPLOYEES.some(e => grid[e.name][d] === "C")) {
+          if (!employees.some(e => grid[e.name][d] === "C")) {
             const prefC = cPrefByDay[d];
-            const cands = EMPLOYEES.filter(e => canTakeShift(e.name, d, "C", info, grid, locks, prevEnd, true))
-              .sort((a, b) => {
-                let sa = 0, sb = 0;
-                const aIsPref = a.name === prefC;
-                const bIsPref = b.name === prefC;
-                // Jeśli preferowany pracownik przekroczyłby targetMaxYellow w dzień żółty, dopuść wsparcie (Kowol/Kowolik/Górka)
-                const aOver = isYellow && yellowCount[a.name] >= targetMaxYellow && reqZCount[a.name] <= yellowCount[a.name];
-                const bOver = isYellow && yellowCount[b.name] >= targetMaxYellow && reqZCount[b.name] <= yellowCount[b.name];
-                if (aIsPref) sa -= aOver ? 10 : 120;
-                if (bIsPref) sb -= bOver ? 10 : 120;
-                if (a.name === "Kowol" && isYellow) sa -= 18;
-                if (b.name === "Kowol" && isYellow) sb -= 18;
-                if (a.role === "res") sa -= 12;
-                if (b.role === "res") sb -= 12;
-                if (isYellow) {
-                  sa += yellowCount[a.name] * 45 + (ytdOther[a.name] || 0) * 6 - Math.max(0, reqZCount[a.name] - yellowCount[a.name]) * 25;
-                  sb += yellowCount[b.name] * 45 + (ytdOther[b.name] || 0) * 6 - Math.max(0, reqZCount[b.name] - yellowCount[b.name]) * 25;
-                }
-                return sa - sb + (rng() - 0.5) * 6;
-              });
+            const isManualHold = prefC && ((locks[prefC] || {})[d] === "L4") && overrides[prefC] && overrides[prefC].subEmp === "MANUAL";
+            if (!isManualHold) {
+              const cands = employees.filter(e => canTakeShift(e.name, d, "C", info, grid, locks, prevEnd, true))
+                .sort((a, b) => {
+                  let sa = 0, sb = 0;
+                  const aIsPref = a.name === prefC;
+                  const bIsPref = b.name === prefC;
+                  const aOver = isYellow && yellowCount[a.name] >= targetMaxYellow && reqZCount[a.name] <= yellowCount[a.name];
+                  const bOver = isYellow && yellowCount[b.name] >= targetMaxYellow && reqZCount[b.name] <= yellowCount[b.name];
+                  if (aIsPref) sa -= aOver ? 10 : 120;
+                  if (bIsPref) sb -= bOver ? 10 : 120;
+                  if (a.role === "rotC" && isYellow) sa -= 18;
+                  if (b.role === "rotC" && isYellow) sb -= 18;
+                  // Priorytet dla osób dniówkowych ("day_a") przed rotacyjnymi, a brygadzista ("lead") na samym końcu
+                  if (a.role === "res") sa -= 24;
+                  if (b.role === "res") sb -= 24;
+                  if (a.role === "lead") sa += 220;
+                  if (b.role === "lead") sb += 220;
+                  if (isYellow) {
+                    sa += yellowCount[a.name] * 45 + (ytdOther[a.name] || 0) * 6 - Math.max(0, reqZCount[a.name] - yellowCount[a.name]) * 25;
+                    sb += yellowCount[b.name] * 45 + (ytdOther[b.name] || 0) * 6 - Math.max(0, reqZCount[b.name] - yellowCount[b.name]) * 25;
+                  }
+                  return sa - sb + (rng() - 0.5) * 6;
+                });
 
-            if (cands.length > 0) {
-              const pick = cands[0].name;
-              grid[pick][d] = "C";
-              if (isYellow) yellowCount[pick]++;
-            } else {
-              // Fallback ze złagodzonym 48h C->A (gdy ekstremalne prośby)
-              const fb = EMPLOYEES.filter(e => canTakeShift(e.name, d, "C", info, grid, locks, prevEnd, false));
-              if (fb.length > 0) {
-                grid[fb[0].name][d] = "C";
-                if (isYellow) yellowCount[fb[0].name]++;
+              if (cands.length > 0) {
+                const pick = cands[0].name;
+                grid[pick][d] = "C";
+                if (isYellow) yellowCount[pick]++;
+              } else {
+                const fb = employees.filter(e => canTakeShift(e.name, d, "C", info, grid, locks, prevEnd, false));
+                if (fb.length > 0) {
+                  grid[fb[0].name][d] = "C";
+                  if (isYellow) yellowCount[fb[0].name]++;
+                }
               }
             }
           }
 
           // 1b. Zmiana B
-          if (!EMPLOYEES.some(e => grid[e.name][d] === "B")) {
+          if (!employees.some(e => grid[e.name][d] === "B")) {
             const prefB = bPrefByDay[d];
-            const cands = EMPLOYEES.filter(e => canTakeShift(e.name, d, "B", info, grid, locks, prevEnd, true))
-              .sort((a, b) => {
-                let sa = 0, sb = 0;
-                const aIsPref = a.name === prefB;
-                const bIsPref = b.name === prefB;
-                const aOver = isYellow && yellowCount[a.name] >= targetMaxYellow && reqZCount[a.name] <= yellowCount[a.name];
-                const bOver = isYellow && yellowCount[b.name] >= targetMaxYellow && reqZCount[b.name] <= yellowCount[b.name];
-                if (aIsPref) sa -= aOver ? 10 : 120;
-                if (bIsPref) sb -= bOver ? 10 : 120;
-                if (a.role === "res" && isYellow) sa -= 20;
-                if (b.role === "res" && isYellow) sb -= 20;
-                if (isYellow) {
-                  sa += yellowCount[a.name] * 45 + (ytdOther[a.name] || 0) * 6 - Math.max(0, reqZCount[a.name] - yellowCount[a.name]) * 25;
-                  sb += yellowCount[b.name] * 45 + (ytdOther[b.name] || 0) * 6 - Math.max(0, reqZCount[b.name] - yellowCount[b.name]) * 25;
-                }
-                return sa - sb + (rng() - 0.5) * 6;
-              });
+            const isManualHold = prefB && ((locks[prefB] || {})[d] === "L4") && overrides[prefB] && overrides[prefB].subEmp === "MANUAL";
+            if (!isManualHold) {
+              const cands = employees.filter(e => canTakeShift(e.name, d, "B", info, grid, locks, prevEnd, true))
+                .sort((a, b) => {
+                  let sa = 0, sb = 0;
+                  const aIsPref = a.name === prefB;
+                  const bIsPref = b.name === prefB;
+                  const aOver = isYellow && yellowCount[a.name] >= targetMaxYellow && reqZCount[a.name] <= yellowCount[a.name];
+                  const bOver = isYellow && yellowCount[b.name] >= targetMaxYellow && reqZCount[b.name] <= yellowCount[b.name];
+                  if (aIsPref) sa -= aOver ? 10 : 120;
+                  if (bIsPref) sb -= bOver ? 10 : 120;
+                  // Osoby dniówkowe ("day_a") mają priorytet przy zastępstwie B, brygadzista na końcu
+                  if (a.role === "res") sa -= 26;
+                  if (b.role === "res") sb -= 26;
+                  if (a.role === "lead") sa += 220;
+                  if (b.role === "lead") sb += 220;
+                  if (isYellow) {
+                    sa += yellowCount[a.name] * 45 + (ytdOther[a.name] || 0) * 6 - Math.max(0, reqZCount[a.name] - yellowCount[a.name]) * 25;
+                    sb += yellowCount[b.name] * 45 + (ytdOther[b.name] || 0) * 6 - Math.max(0, reqZCount[b.name] - yellowCount[b.name]) * 25;
+                  }
+                  return sa - sb + (rng() - 0.5) * 6;
+                });
 
-            if (cands.length > 0) {
-              const pick = cands[0].name;
-              grid[pick][d] = "B";
-              if (isYellow) yellowCount[pick]++;
-            } else {
-              const fb = EMPLOYEES.filter(e => canTakeShift(e.name, d, "B", info, grid, locks, prevEnd, false));
-              if (fb.length > 0) {
-                grid[fb[0].name][d] = "B";
-                if (isYellow) yellowCount[fb[0].name]++;
+              if (cands.length > 0) {
+                const pick = cands[0].name;
+                grid[pick][d] = "B";
+                if (isYellow) yellowCount[pick]++;
+              } else {
+                const fb = employees.filter(e => canTakeShift(e.name, d, "B", info, grid, locks, prevEnd, false));
+                if (fb.length > 0) {
+                  grid[fb[0].name][d] = "B";
+                  if (isYellow) yellowCount[fb[0].name]++;
+                }
               }
             }
           }
         }
 
-        // Warstwa 2: Dokładnie 1 zmiana A w każdy dzień żółty (wyrównanie dni wolnych + bilans roczny!)
+        // Warstwa 2: Dokładnie 1 zmiana A w każdy dzień żółty
         const yellowOrder = [...info.yellowDays].sort((a, b) => a - b);
         for (const d of yellowOrder) {
-          if (EMPLOYEES.some(e => grid[e.name][d] === "A")) continue;
+          if (employees.some(e => grid[e.name][d] === "A")) continue;
 
-          const cands = EMPLOYEES.filter(e => canTakeShift(e.name, d, "A", info, grid, locks, prevEnd, true))
+          const cands = employees.filter(e => canTakeShift(e.name, d, "A", info, grid, locks, prevEnd, true))
             .sort((a, b) => {
               let sa = 0, sb = 0;
-              // Główny cel: równomierne dni wolne w miesiącu + wyrównywanie narastające w roku
               sa += yellowCount[a.name] * 65 + (ytdOther[a.name] || 0) * 10;
               sb += yellowCount[b.name] * 65 + (ytdOther[b.name] || 0) * 10;
 
-              // Jeśli pracownik poprosił o Z?, a ma mniej przepracowanych żółtych niż Z?, daj mu priorytet
               sa -= Math.max(0, reqZCount[a.name] - yellowCount[a.name]) * 38;
               sb -= Math.max(0, reqZCount[b.name] - yellowCount[b.name]) * 38;
 
-              // Preferuj grupę dniówkową (Zmuda, Kowolik, Górka) na weekendowe A
               sa += a.prefWeekendA * 10;
               sb += b.prefWeekendA * 10;
 
-              // Preferuj pełny weekend dla tej samej osoby (jeśli w sobotę miała A i nadal poniżej limitu)
               if (info.sundays.has(d)) {
                 if (grid[a.name][d - 1] === "A" && yellowCount[a.name] < targetMaxYellow) sa -= 18;
                 if (grid[b.name][d - 1] === "A" && yellowCount[b.name] < targetMaxYellow) sb -= 18;
-                // Unikaj zabrania pracownikowi wszystkich niedziel
                 const aSuns = [...info.sundays].filter(sd => isWorkShift(grid[a.name][sd])).length;
                 const bSuns = [...info.sundays].filter(sd => isWorkShift(grid[b.name][sd])).length;
                 if (aSuns >= info.sundays.size - 1) sa += 200;
                 if (bSuns >= info.sundays.size - 1) sb += 200;
               }
 
-              // Unikaj 32h pułapki: czwartek B -> piątek wolne -> sobota A
               if (info.saturdays.has(d)) {
                 if (getShiftAt(d - 2, grid[a.name], prevEnd[a.name]) === "B") sa += 150;
                 if (getShiftAt(d - 2, grid[b.name], prevEnd[b.name]) === "B") sb += 150;
@@ -1680,7 +2124,7 @@
             grid[pick][d] = "A";
             yellowCount[pick]++;
           } else {
-            const fb = EMPLOYEES.filter(e => canTakeShift(e.name, d, "A", info, grid, locks, prevEnd, false));
+            const fb = employees.filter(e => canTakeShift(e.name, d, "A", info, grid, locks, prevEnd, false));
             if (fb.length > 0) {
               grid[fb[0].name][d] = "A";
               yellowCount[fb[0].name]++;
@@ -1693,12 +2137,12 @@
         const colOffCounts = {};
         const colWCounts = {};
         for (const d of info.workDays) {
-          colACounts[d] = EMPLOYEES.filter(e => grid[e.name][d] === "").length;
+          colACounts[d] = employees.filter(e => grid[e.name][d] === "").length;
           colOffCounts[d] = 0;
           colWCounts[d] = 0;
         }
 
-        const empOrder = [...EMPLOYEES].sort((a, b) => {
+        const empOrder = [...employees].sort((a, b) => {
           const ya = [...info.yellowDays].filter(d => isWorkShift(grid[a.name][d])).length;
           const yb = [...info.yellowDays].filter(d => isWorkShift(grid[b.name][d])).length;
           return yb - ya;
@@ -1717,7 +2161,6 @@
           }
         }
 
-        // Krok 6: Symetryczne wyrównanie rozkładu Z i W między wszystkimi dniami roboczymi
         balanceZxAndWSymmetry(info, grid, locks, prevEnd);
 
         const aud = auditSchedule(info, grid, locks, prevEnd);
@@ -1737,7 +2180,7 @@
           bestAudit = aud;
         }
 
-        if (aud.totalErrors === 0 && aud.spread <= optimalSpread && minWkdA >= 4 && aud.maxWPerDay <= 1 && aud.maxOffPerDay <= 3 && attempt >= 6) {
+        if (aud.totalErrors === 0 && aud.spread <= optimalSpread && minWkdA >= 3 && aud.maxWPerDay <= 1 && aud.maxOffPerDay <= 3 && attempt >= 6) {
           break;
         }
       }
@@ -1749,7 +2192,7 @@
         ? (reqWarnings.length === 0
           ? `Ułożono bezbłędny plan (${MONTH_NAMES_PL[month]} ${year}) w ${elapsed} ms • 0 błędów KP • Z/W maks. ${bestAudit.maxOffPerDay}/dzień • Rozstrzał dni wolnych: ${bestAudit.spread}.`
           : `Ułożono plan (${MONTH_NAMES_PL[month]} ${year}) w ${elapsed} ms (0 błędów KP), ale ${reqWarnings.length} próśb nie udało się spełnić — zobacz wyjaśnienie nad tabelą.`)
-        : `Ułożono plan w ${elapsed} ms z ${bestAudit.totalErrors} ostrzeżeniami KP (sprawdź kolizje w prośbach nad tabelą i w Audycie).`;
+        : `Ułożono plan w ${elapsed} ms z ${bestAudit.totalErrors} ostrzeżeniami KP (sprawdź kolizje nad tabelą i w Audycie).`;
 
       return { grid: bestGrid, audit: bestAudit, reqWarnings, elapsed, success: ok, message };
     }
@@ -1758,12 +2201,13 @@
     // 5. AUDYT KODEKSU PRACY NA ŻYWO
     // =========================================================================
     function auditSchedule(info, grid, locks, prevEnd) {
+      const { employees } = getTeamModel();
       const zmA = {}, zmB = {}, zmC = {};
       const colErrors = [];
 
       for (let d = 1; d <= info.daysCount; d++) {
         let a = 0, b = 0, c = 0;
-        for (const e of EMPLOYEES) {
+        for (const e of employees) {
           const v = (grid[e.name] && grid[e.name][d]) || "";
           if (v === "A") a++;
           else if (v === "B") b++;
@@ -1781,7 +2225,7 @@
       let allEmpErrors = 0;
       const yellowCounts = [];
 
-      for (const e of EMPLOYEES) {
+      for (const e of employees) {
         const name = e.name;
         const row = grid[name] || {};
         const prevTail = (prevEnd && prevEnd[name]) || ["", "", "", "", "", "", ""];
@@ -1809,7 +2253,8 @@
 
           if (isWorkShift(v) && info.yellowDays.has(d)) workedYellow.push(d);
           if (info.sundays.has(d) && !isWorkShift(v)) freeSundays.push(d);
-          if (name === "Kowol" && v === "B") errors.push(`Kowol nie może mieć zmiany B (dzień ${d})`);
+          if (!e.canB && v === "B") errors.push(`${name} nie ma uprawnień do zmiany B (dzień ${d})`);
+          if (!e.canC && v === "C") errors.push(`${name} nie ma uprawnień do zmiany C (dzień ${d})`);
         }
 
         const totalNorm = cntA + cntB + cntC + cntU + cntL4 + cntOtherAbs;
@@ -1820,21 +2265,18 @@
           errors.push(`Liczba dni W za święto w sobotę: ${cntW}/${info.satHolidayCount}`);
         }
 
-        // Parowanie 1-do-1 dni żółtych z Zx
         const ySorted = [...workedYellow].sort((a, b) => a - b);
         const zSorted = zEntries.map(z => z.ref).sort((a, b) => a - b);
         if (ySorted.length !== zSorted.length || ySorted.some((v, idx) => v !== zSorted[idx])) {
           errors.push(`Niezgodne parowanie Zx (żółte: [${ySorted.join(",")}], Zx: [${zSorted.join(",")}])`);
         }
 
-        // Zasada ±6 dni dla niedziel
         for (const z of zEntries) {
           if (info.sundays.has(z.ref) && Math.abs(z.day - z.ref) > 6) {
             errors.push(`Z${z.ref} dnia ${z.day} poza oknem ±6 dni od niedzieli`);
           }
         }
 
-        // Przerwy dobowe 11h, C->A 48h, max ciąg ≤ 7 dni
         const intervals = [];
         let streak = 0, maxStreak = 0;
         for (let d = -6; d <= info.daysCount; d++) {
@@ -1862,7 +2304,6 @@
           }
         }
 
-        // Odpoczynek tygodniowy ≥ 35h
         let minWeekly = 999;
         for (const [ws, we] of info.weeks) {
           const wr = computeWeekRest(ws, we, row, prevTail, info.daysCount);
@@ -1876,7 +2317,7 @@
         allEmpErrors += errors.length;
 
         empStats.push({
-          name, cntA, cntB, cntC, cntU, cntL4, cntW, cntOtherAbs,
+          lp: e.lp, name, cntA, cntB, cntC, cntU, cntL4, cntW, cntOtherAbs,
           totalNorm, workedYellow, zEntries, freeSundays,
           maxStreak,
           minDailyRest: minDaily === 999 ? "—" : `${minDaily}h`,
@@ -1885,15 +2326,15 @@
         });
       }
 
-      const minY = Math.min(...yellowCounts);
-      const maxY = Math.max(...yellowCounts);
+      const minY = yellowCounts.length ? Math.min(...yellowCounts) : 0;
+      const maxY = yellowCounts.length ? Math.max(...yellowCounts) : 0;
       const spread = maxY - minY;
 
       let maxOffPerDay = 0, maxWPerDay = 0;
       let minWkdA = 99, maxWkdA = 0;
       for (const d of info.workDays) {
         let offD = 0, wD = 0;
-        for (const e of EMPLOYEES) {
+        for (const e of employees) {
           const v = (grid[e.name] && grid[e.name][d]) || "";
           if (v === "W") { offD++; wD++; }
           else if (v.startsWith("Z")) { offD++; }
@@ -1924,6 +2365,7 @@
         grid: deepCopyObj(STATE.grid),
         locks: deepCopyObj(STATE.locks),
         lockBackups: deepCopyObj(STATE.lockBackups),
+        planL4Overrides: deepCopyObj(STATE.planL4Overrides || {}),
         isEmptySheet: STATE.isEmptySheet,
         status: STATE.status
       });
@@ -1937,6 +2379,7 @@
       STATE.grid = snap.grid;
       STATE.locks = snap.locks;
       STATE.lockBackups = snap.lockBackups;
+      STATE.planL4Overrides = snap.planL4Overrides || {};
       STATE.isEmptySheet = snap.isEmptySheet;
       STATE.status = snap.status;
       STATE.swapFirst = null;
@@ -1977,8 +2420,10 @@
     function updateBrushUI() {
       document.querySelectorAll(".brush-btn").forEach(btn => {
         const active = btn.dataset.brush === STATE.activeBrush;
+        const isL4 = btn.dataset.brush === "L4";
+        const activeCls = isL4 ? "border-orange-600 bg-orange-600 text-white" : "border-blue-600 bg-blue-600 text-white";
         btn.className = active
-          ? "brush-btn px-2.5 py-1.5 rounded-lg text-xs font-extrabold border border-blue-600 bg-blue-600 text-white shadow-sm transition cursor-pointer"
+          ? `brush-btn px-2.5 py-1.5 rounded-lg text-xs font-extrabold border ${activeCls} shadow-sm transition cursor-pointer`
           : "brush-btn px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer";
       });
       document.querySelectorAll(".mbrush-btn").forEach(btn => {
@@ -2021,25 +2466,25 @@
     }
 
     function renderAll() {
+      const model = getTeamModel();
+      const { employees } = model;
       const info = getMonthInfo(STATE.year, STATE.month);
       const audit = auditSchedule(info, STATE.grid, STATE.locks, STATE.prevEnd);
       const ytdOther = getYtdYellowCounts(STATE.year, STATE.month);
 
       updateStatusButtonUI();
       updateUndoButton();
+      updateFileStatusBadge();
       renderSavedMonthsBar();
 
-      // Tytuł i podtytuł arkusza
       document.getElementById("sheet-title").textContent = `PLAN PRACY ${MONTH_NAMES_PL[info.month]} ${info.year} r.`;
       document.getElementById("sheet-subtitle").textContent =
-        `Oddział Z2-E — Elektrociepłownia „Knurów”  |  Norma: ${info.norma} dni (${info.norma * 8} godz.)` +
+        `Z-2 Knurów  |  Norma: ${info.norma} dni (${info.norma * 8} godz.)` +
         `${info.satHolidayCount > 0 ? ` [w tym ${info.satHolidayCount}×W za święto w sobotę]` : ""}  |  Zmiany: A 6:00–14:00, B 14:00–22:00, C 22:00–6:00`;
 
-      // Legenda świąt
       const holArr = [...info.holidayMap.entries()].sort((a, b) => a[0] - b[0]).map(([d, n]) => `${d}.${String(info.month).padStart(2, "0")} ${n}`);
       document.getElementById("holidays-legend").textContent = holArr.length ? `Święta: ${holArr.join(", ")}` : "Brak świąt ustawowych";
 
-      // Baner o święcie w sobotę
       const satBanner = document.getElementById("sat-holiday-banner");
       const satBannerText = document.getElementById("sat-holiday-banner-text");
       if (info.satHolidayCount > 0) {
@@ -2053,22 +2498,25 @@
         satBanner.classList.add("hidden");
       }
 
-      // Baner diagnostyki próśb
-      const liveWarnings = STATE.isEmptySheet
-        ? diagnoseRequestIssues(info, STATE.locks, null)
-        : (STATE.requestWarnings && STATE.requestWarnings.length > 0 ? STATE.requestWarnings : diagnoseRequestIssues(info, STATE.locks, STATE.grid));
+      const liveWarnings = [
+        ...model.configErrors,
+        ...(STATE.isEmptySheet
+          ? diagnoseRequestIssues(info, STATE.locks, null)
+          : (STATE.requestWarnings && STATE.requestWarnings.length > 0 ? STATE.requestWarnings : diagnoseRequestIssues(info, STATE.locks, STATE.grid)))
+      ];
       const reqWarnBox = document.getElementById("request-warnings-box");
       if (liveWarnings.length > 0) {
-        reqWarnBox.innerHTML = `<div class="font-extrabold text-amber-950">⚠ Uwaga dotycząca zaznaczonych próśb (${liveWarnings.length}):</div>` +
+        reqWarnBox.innerHTML = `<div class="font-extrabold text-amber-950">⚠ Uwagi (${liveWarnings.length}):</div>` +
           liveWarnings.map(w => `<div>• ${w}</div>`).join("");
         reqWarnBox.classList.remove("hidden");
       } else {
         reqWarnBox.classList.add("hidden");
       }
 
-      // Renderowanie tabeli harmonogramu
+      // Renderowanie tabeli harmonogramu z kolumną Lp.
       const table = document.getElementById("schedule-table");
       let html = "<thead><tr>";
+      html += `<th class="col-lp hdr-workday">Lp.</th>`;
       html += `<th class="col-name hdr-workday">NAZWISKO</th>`;
       for (let d = 1; d <= info.daysCount; d++) {
         let cls = "hdr-workday";
@@ -2079,8 +2527,8 @@
       }
       html += "</tr></thead><tbody>";
 
-      for (const e of EMPLOYEES) {
-        html += `<tr><td class="col-name cell-workday">${e.name}</td>`;
+      for (const e of employees) {
+        html += `<tr><td class="col-lp">${e.lp}</td><td class="col-name cell-workday">${e.name}</td>`;
         for (let d = 1; d <= info.daysCount; d++) {
           const val = (STATE.grid[e.name] && STATE.grid[e.name][d]) || "";
           const lock = (STATE.locks[e.name] && STATE.locks[e.name][d]) || "";
@@ -2112,14 +2560,14 @@
       }
 
       // Separator i wiersze podsumowania Zm A, Zm B, Zm C
-      html += `<tr class="summary-spacer"><td colspan="${info.daysCount + 1}"></td></tr>`;
+      html += `<tr class="summary-spacer"><td colspan="${info.daysCount + 2}"></td></tr>`;
       const sumDefs = [
         { label: "Zm A", map: audit.zmA, check: (d, v) => info.yellowDays.has(d) ? v === 1 : v >= 2 },
         { label: "Zm B", map: audit.zmB, check: (d, v) => v === 1 },
         { label: "Zm C", map: audit.zmC, check: (d, v) => v === 1 }
       ];
       for (const s of sumDefs) {
-        html += `<tr class="summary-row"><td class="col-name">${s.label}</td>`;
+        html += `<tr class="summary-row"><td class="col-lp"></td><td class="col-name">${s.label}</td>`;
         for (let d = 1; d <= info.daysCount; d++) {
           const v = s.map[d];
           const errCls = (!STATE.isEmptySheet && !s.check(d, v)) ? "summary-err" : "";
@@ -2136,7 +2584,7 @@
       const pillPrev = `<span class="px-3 py-1 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200">Ciągłość po: ${STATE.prevEndLabel}</span>`;
 
       if (STATE.isEmptySheet) {
-        const lockCount = EMPLOYEES.reduce((acc, e) => acc + Object.keys(STATE.locks[e.name] || {}).length, 0);
+        const lockCount = employees.reduce((acc, e) => acc + Object.keys(STATE.locks[e.name] || {}).length, 0);
         const pillDraft = `<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-100 text-blue-900 border border-blue-300">📝 Pusty arkusz (prośby: ${lockCount}) — zaznacz prośby i kliknij „▶ Generuj miesiąc”</span>`;
         kpiPills.innerHTML = pillDraft + pillNorm + pillPrev;
       } else {
@@ -2155,7 +2603,7 @@
 
       if (STATE.isEmptySheet) {
         document.getElementById("audit-context-note").textContent =
-          `Arkusz w trybie wprowadzania próśb. Zaznacz urlopy (U), prośby Z?, wolne weekendy lub wymuszone zmiany, a potem kliknij „▶ Generuj miesiąc”.`;
+          `Arkusz w trybie wprowadzania próśb. Zaznacz urlopy (U), chorobowe (L4), prośby Z?, wolne weekendy lub wymuszone zmiany, a potem kliknij „▶ Generuj miesiąc”.`;
         errBox.innerHTML = `<span class="px-3 py-1 rounded-full bg-blue-50 text-blue-800 border border-blue-200">Oczekuje na wygenerowanie miesiąca</span>`;
         errWrap.classList.add("hidden");
       } else {
@@ -2188,6 +2636,7 @@
         const ytdSum = (ytdOther[s.name] || 0) + s.workedYellow.length;
         return `
           <tr class="hover:bg-slate-50">
+            <td class="border border-slate-200 px-2 py-2 text-center font-bold text-slate-500">${s.lp}</td>
             <td class="border border-slate-200 px-3 py-2 font-bold text-slate-900">${s.name}</td>
             <td class="border border-slate-200 px-2 py-2 text-center font-extrabold ${s.totalNorm === info.norma ? "text-emerald-700" : "text-red-700"}">${s.totalNorm}/${info.norma}</td>
             <td class="border border-slate-200 px-2 py-2 text-center">${s.cntA}A / ${s.cntB}B / ${s.cntC}C${s.cntU ? ` / ${s.cntU}U` : ""}${s.cntL4 ? ` / <span class="text-orange-800 font-bold">${s.cntL4}L4</span>` : ""}${s.cntW ? ` / ${s.cntW}W` : ""}</td>
@@ -2215,17 +2664,18 @@
     // 7. OBSŁUGA KLIKNIĘĆ W TABELĘ (PLANOWANIE + KOREKTY + L4 + SWAP + Zx)
     // =========================================================================
     function applyCellClick(empName, day, isDrag = false) {
+      const { empByName } = getTeamModel();
+      const empObj = empByName[empName];
       const info = getMonthInfo(STATE.year, STATE.month);
       if (!STATE.locks[empName]) STATE.locks[empName] = {};
       if (!STATE.lockBackups[empName]) STATE.lockBackups[empName] = {};
       if (!STATE.grid[empName]) STATE.grid[empName] = {};
 
-      // --- TRYB 1: PLANOWANIE (MALOWANIE PRÓŚB + NAPRAWIONA GUMKA) ---
+      // --- TRYB 1: PLANOWANIE (MALOWANIE PRÓŚB + L4 W PLANOWANIU + GUMKA) ---
       if (STATE.mode === "requests") {
         const b = STATE.activeBrush;
 
         if (b === "") {
-          // GUMKA: usuwa prośbę I PRZYWRACA dokładnie poprzednią wartość sprzed prośby!
           const hadLock = Boolean(STATE.locks[empName][day]);
           if (!hadLock) return;
           if (!isDrag) pushUndo();
@@ -2236,32 +2686,37 @@
           } else if (STATE.isEmptySheet) {
             STATE.grid[empName][day] = "";
           }
+          // Jeśli pracownik nie ma już żadnego L4 w planowaniu — wyczyść nadpisanie zastępstwa
+          if (!Object.values(STATE.locks[empName]).includes("L4") && STATE.planL4Overrides) {
+            delete STATE.planL4Overrides[empName];
+          }
           persistCurrentMonth();
           renderAll();
           return;
         }
 
-        // Walidacja sensu prośby na dany dzień
-        if ((b === "U" || b === "BO" || b === "Z?") && info.yellowDays.has(day)) {
+        if ((b === "U" || b === "BO" || b === "Z?" || b === "L4") && info.yellowDays.has(day)) {
           if (!isDrag) showToast(`Kod ${b} można zaznaczyć tylko w dzień roboczy (pon.–pt. bez świąt).`, true);
           return;
         }
-        if (b === "B" && empName === "Kowol") {
-          if (!isDrag) showToast("Kowol nie może mieć przypisanej zmiany B.", true);
+        if (b === "B" && empObj && !empObj.canB) {
+          if (!isDrag) showToast(`${empName} nie ma uprawnień do zmiany B (sprawdź Ustawienia zespołu).`, true);
+          return;
+        }
+        if (b === "C" && empObj && !empObj.canC) {
+          if (!isDrag) showToast(`${empName} nie ma uprawnień do zmiany C (sprawdź Ustawienia zespołu).`, true);
           return;
         }
 
         if (STATE.locks[empName][day] === b) return;
         if (!isDrag) pushUndo();
 
-        // Zapamiętaj oryginalną wartość komórki, jeśli jeszcze nie była zapamiętana
         if (!Object.prototype.hasOwnProperty.call(STATE.lockBackups[empName], day)) {
           STATE.lockBackups[empName][day] = STATE.grid[empName][day] || "";
         }
         STATE.locks[empName][day] = b;
 
-        // Podgląd wizualny w komórce
-        if (b === "U" || b === "BO" || b === "A" || b === "B" || b === "C") {
+        if (b === "U" || b === "L4" || b === "BO" || b === "A" || b === "B" || b === "C") {
           STATE.grid[empName][day] = b;
         } else if (b === "OFF" || b === "Z?" || b === "NO_A") {
           STATE.grid[empName][day] = "";
@@ -2269,6 +2724,12 @@
 
         persistCurrentMonth();
         renderAll();
+
+        // Jeżeli L4 zaznaczono osobie rotacyjnej (full / half_b / half_c) na etapie planowania — zapytaj kto wskakuje!
+        const isRotEmp = empObj && (empObj.mode === "full" || empObj.mode === "half_b" || empObj.mode === "half_c");
+        if (b === "L4" && isRotEmp && !isDrag && !(STATE.planL4Overrides && STATE.planL4Overrides[empName])) {
+          openPlanL4SubstituteModal(empName);
+        }
         return;
       }
 
@@ -2276,7 +2737,6 @@
       STATE.isEmptySheet = false;
       const mb = STATE.activeManualBrush;
 
-      // 2a. Szybka zamiana dwóch osób w tym samym dniu
       if (mb === "SWAP") {
         if (isDrag) return;
         if (!STATE.swapFirst) {
@@ -2309,7 +2769,6 @@
         return;
       }
 
-      // 2b. Inteligentny selektor Zx
       if (mb === "ZX") {
         if (isDrag) return;
         if (info.yellowDays.has(day)) {
@@ -2320,7 +2779,6 @@
         return;
       }
 
-      // 2c. Pomarańczowe L4 + Asystent zastępstwa (gdy zwalnia się B, C lub zmiana w dzień wolny/święto)
       if (mb === "L4") {
         const oldVal = STATE.grid[empName][day] || "";
         if (oldVal === "L4") return;
@@ -2336,9 +2794,12 @@
         return;
       }
 
-      // 2d. Standardowe kody ręczne (A, B, C, U, W, BO, UO, Puste)
-      if (mb === "B" && empName === "Kowol") {
-        if (!isDrag) showToast("Kowol nie może mieć przypisanej zmiany B.", true);
+      if (mb === "B" && empObj && !empObj.canB) {
+        if (!isDrag) showToast(`${empName} nie ma uprawnień do zmiany B.`, true);
+        return;
+      }
+      if (mb === "C" && empObj && !empObj.canC) {
+        if (!isDrag) showToast(`${empName} nie ma uprawnień do zmiany C.`, true);
         return;
       }
       if ((STATE.grid[empName][day] || "") === mb) return;
@@ -2349,17 +2810,18 @@
     }
 
     // =========================================================================
-    // 8. MODALE: ASYSTENT ZASTĘPSTWA L4 + SELEKTOR Zx + POTWIERDZENIE
+    // 8. MODALE: L4 W TRAKCIE, L4 W PLANOWANIU, SELEKTOR Zx, POTWIERDZENIE
     // =========================================================================
     let activeL4Context = null;
     function openL4SubstituteModal(absentEmp, day, missingShift) {
+      const { employees } = getTeamModel();
       const info = getMonthInfo(STATE.year, STATE.month);
       activeL4Context = { absentEmp, day, missingShift };
 
       document.getElementById("modal-l4-desc").textContent =
         `${absentEmp} przeszedł na L4 dnia ${day}.${String(info.month).padStart(2, "0")}.${info.year} (zwolniona zmiana: ${missingShift}). Wybierz osobę na zastępstwo:`;
 
-      const candidates = EMPLOYEES.filter(e => e.name !== absentEmp).map(e => {
+      const candidates = employees.filter(e => e.name !== absentEmp).map(e => {
         const curVal = STATE.grid[e.name][day] || "";
         const canRole = (missingShift === "B" ? e.canB : (missingShift === "C" ? e.canC : true));
         const isAbs = curVal === "U" || curVal === "L4" || curVal === "BO" || curVal === "UO";
@@ -2377,22 +2839,23 @@
         if (curVal === "") { score -= 30; notes.push("ma wolne"); }
         else if (curVal === "A" && !info.yellowDays.has(day)) { score -= 20; notes.push("jest na zmianie A"); }
         else if (curVal.startsWith("Z")) { score += 10; notes.push(`ma odbiór ${curVal}`); }
-        if (e.role === "res") score -= 10;
+        if (e.role === "res") { score -= 25; notes.push("dniówkowy (1. kolejność)"); }
+        if (e.role === "lead") { score += 180; notes.push("brygadzista (oszczędzany)"); }
 
         return { emp: e, curVal, score, restOk, canRole, isAbs, notes };
       }).sort((a, b) => a.score - b.score);
 
       const listEl = document.getElementById("modal-l4-list");
       listEl.innerHTML = candidates.map(c => {
-        const ok = c.canRole && !c.isAbs && c.restOk && c.curVal !== "B" && c.curVal !== "C";
+        const ok = c.canRole && !c.isAbs && c.restOk && c.curVal !== "B" && c.curVal !== "C" && c.emp.role !== "lead";
         const badge = ok
           ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">✓ Polecany</span>`
-          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">⚠ Kolizja / Uwaga</span>`;
+          : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">⚠ Uwaga</span>`;
         return `
           <button type="button" data-sub-emp="${c.emp.name}"
             class="l4-sub-choice w-full text-left px-3.5 py-2.5 rounded-xl border ${ok ? "border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50" : "border-slate-200 bg-white hover:bg-slate-50"} flex items-center justify-between gap-2 transition cursor-pointer">
             <div>
-              <div class="text-xs font-extrabold text-slate-900">${c.emp.name} <span class="font-normal text-slate-500">(teraz: ${c.curVal || "wolne"})</span></div>
+              <div class="text-xs font-extrabold text-slate-900">${c.emp.lp}. ${c.emp.name} <span class="font-normal text-slate-500">(teraz: ${c.curVal || "wolne"})</span></div>
               <div class="text-[11px] text-slate-600 mt-0.5">${c.notes.join(" • ") || "Zgodny z KP"}</div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -2409,6 +2872,50 @@
     function closeL4Modal() {
       document.getElementById("modal-l4-sub").classList.add("hidden");
       activeL4Context = null;
+    }
+
+    let activePlanL4Emp = null;
+    function openPlanL4SubstituteModal(absentEmp) {
+      const { employees } = getTeamModel();
+      activePlanL4Emp = absentEmp;
+      document.getElementById("modal-plan-l4-desc").textContent =
+        `Zaznaczono L4 dla osoby rotacyjnej (${absentEmp}) na etapie planowania. Kto ma przejąć zmiany B/C przypadające w dni jego nieobecności?`;
+
+      const cands = employees.filter(e => e.name !== absentEmp).sort((a, b) => {
+        const rank = (emp) => emp.role === "res" ? 0 : (emp.role === "lead" ? 2 : 1);
+        return rank(a) - rank(b);
+      });
+
+      const listEl = document.getElementById("modal-plan-l4-list");
+      listEl.innerHTML = cands.map(e => {
+        const isRes = e.role === "res";
+        const isLead = e.role === "lead";
+        const tag = isRes
+          ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">✓ 1. kolejność (dniówkowy A)</span>`
+          : (isLead
+            ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-200">Brygadzista (tylko A)</span>`
+            : `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200">Zespół rotacyjny</span>`);
+        return `
+          <button type="button" data-plan-sub-emp="${e.name}"
+            class="w-full text-left px-3.5 py-2.5 rounded-xl border ${isRes ? "border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50" : "border-slate-200 bg-white hover:bg-slate-50"} flex items-center justify-between gap-2 transition cursor-pointer">
+            <div>
+              <div class="text-xs font-extrabold text-slate-900">${e.lp}. ${e.name}</div>
+              <div class="text-[11px] text-slate-500">Przejmie zmiany B/C w dni oznaczone L4 u ${absentEmp}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${tag}
+              <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold">Wybierz</span>
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      document.getElementById("modal-plan-l4-sub").classList.remove("hidden");
+    }
+
+    function closePlanL4Modal() {
+      document.getElementById("modal-plan-l4-sub").classList.add("hidden");
+      activePlanL4Emp = null;
     }
 
     let activeZxContext = null;
@@ -2470,7 +2977,6 @@
       }
       pushUndo();
       const code = "Z" + refDay;
-      // Jeśli ten sam Zx był w innym dniu roboczym u tego pracownika — zamień stare miejsce na A
       for (let d = 1; d <= info.daysCount; d++) {
         if (d !== day && STATE.grid[empName][d] === code) {
           STATE.grid[empName][d] = "A";
@@ -2501,6 +3007,7 @@
     // 9. AKCJE GŁÓWNE (GENEROWANIE, PRZEŁĄCZANIE MIESIĘCY, PRESETY)
     // =========================================================================
     function runSolver(showNotification = true, recordUndo = true) {
+      const { employees } = getTeamModel();
       if (recordUndo && Object.keys(STATE.grid).length > 0) pushUndo();
       const resolved = resolvePrevEndFor(STATE.year, STATE.month);
       STATE.prevEnd = resolved.prevEnd;
@@ -2510,7 +3017,7 @@
       STATE.grid = res.grid;
       STATE.isEmptySheet = false;
       STATE.requestWarnings = res.reqWarnings || [];
-      for (const e of EMPLOYEES) STATE.lockBackups[e.name] = {};
+      for (const e of employees) STATE.lockBackups[e.name] = {};
       STATE.lastSolveMs = res.elapsed;
       STATE.lastSolveInfo = res.message;
       persistCurrentMonth(true);
@@ -2519,6 +3026,7 @@
     }
 
     function openMonth(year, month, notify = true) {
+      const { employees } = getTeamModel();
       STATE.year = year;
       STATE.month = month;
       STATE.swapFirst = null;
@@ -2535,10 +3043,14 @@
       const key = monthKey(year, month);
       const saved = DB.months[key];
       if (saved && saved.grid) {
-        STATE.grid = deepCopyObj(saved.grid);
+        STATE.grid = createEmptyGrid(info.daysCount);
+        for (const e of employees) {
+          if (saved.grid[e.name]) STATE.grid[e.name] = deepCopyObj(saved.grid[e.name]);
+        }
         STATE.locks = saved.locks ? deepCopyObj(saved.locks) : {};
+        STATE.planL4Overrides = saved.planL4Overrides ? deepCopyObj(saved.planL4Overrides) : {};
         STATE.lockBackups = {};
-        for (const e of EMPLOYEES) {
+        for (const e of employees) {
           if (!STATE.locks[e.name]) STATE.locks[e.name] = {};
           STATE.lockBackups[e.name] = {};
         }
@@ -2548,7 +3060,6 @@
         renderAll();
         if (notify) showToast(`Wczytano zapisany plan: ${MONTH_NAMES_PL[month]} ${year} (${STATE.status === "obowiazujacy" ? "Obowiązujący — tryb korekt" : "Roboczy"}).`);
       } else {
-        // NOWY MIESIĄC ZAWSZE ZACZYNA SIĘ OD PUSTEGO ARKUSZA NA PROŚBY PRACOWNIKÓW
         STATE.status = "roboczy";
         STATE.isEmptySheet = true;
         STATE.grid = createEmptyGrid(info.daysCount);
@@ -2573,6 +3084,7 @@
     }
 
     function resetToEmptySheet(clearLocksToo = false) {
+      const { employees } = getTeamModel();
       const info = getMonthInfo(STATE.year, STATE.month);
       pushUndo();
       STATE.isEmptySheet = true;
@@ -2581,13 +3093,13 @@
       if (clearLocksToo) {
         resetLocks();
       } else {
-        for (const e of EMPLOYEES) {
+        for (const e of employees) {
           STATE.lockBackups[e.name] = {};
           const el = STATE.locks[e.name] || {};
           for (const [dStr, lv] of Object.entries(el)) {
             const d = parseInt(dStr, 10);
             STATE.lockBackups[e.name][d] = "";
-            if (["U", "BO", "A", "B", "C"].includes(lv)) STATE.grid[e.name][d] = lv;
+            if (["U", "L4", "BO", "A", "B", "C"].includes(lv)) STATE.grid[e.name][d] = lv;
           }
         }
       }
@@ -2608,7 +3120,6 @@
 
       if (presetName === "jan2027") {
         openMonth(2027, 1, true);
-        return;
       } else if (presetName === "may2027_holiday") {
         STATE.year = 2027;
         STATE.month = 5;
@@ -2626,7 +3137,6 @@
         document.getElementById("sel-month").value = "5";
         renderAll();
         showToast("Otwarto pusty arkusz Maj 2027 (1 maja w sobotę → +1 dzień W dla każdego). Zaznacz prośby i kliknij „▶ Generuj miesiąc”.");
-        return;
       }
     }
 
@@ -2635,6 +3145,7 @@
     // =========================================================================
     function exportPNG() {
       try {
+        const { employees } = getTeamModel();
         const info = getMonthInfo(STATE.year, STATE.month);
         const audit = auditSchedule(info, STATE.grid, STATE.locks, STATE.prevEnd);
         const canvas = document.getElementById("export-canvas");
@@ -2643,17 +3154,18 @@
         const W = 2400;
         const padX = 70;
         const padTop = 60;
-        const padBottom = 115;
-        const nameColW = 245;
+        const padBottom = 120;
+        const lpColW = 64;
+        const nameColW = 240;
         const tableW = W - padX * 2;
-        const dayColW = (tableW - nameColW) / info.daysCount;
+        const dayColW = (tableW - lpColW - nameColW) / info.daysCount;
 
         const headerH = 52;
         const rowH = 50;
         const spacerH = 16;
         const summaryH = 46;
         const titleH = 110;
-        const tableH = headerH + EMPLOYEES.length * rowH + spacerH + 3 * summaryH;
+        const tableH = headerH + employees.length * rowH + spacerH + 3 * summaryH;
         const H = padTop + titleH + tableH + padBottom;
 
         canvas.width = W;
@@ -2670,7 +3182,7 @@
         ctx.fillStyle = "#222222";
         ctx.font = "600 21px Arial, Helvetica, sans-serif";
         ctx.fillText(
-          `Oddział Z2-E — Elektrociepłownia „Knurów”  |  Norma: ${info.norma} dni (${info.norma * 8} godz.)  |  Zmiany: A 6:00–14:00, B 14:00–22:00, C 22:00–6:00`,
+          `Z-2 Knurów  |  Norma: ${info.norma} dni (${info.norma * 8} godz.)  |  Zmiany: A 6:00–14:00, B 14:00–22:00, C 22:00–6:00`,
           W / 2,
           padTop + 72
         );
@@ -2689,14 +3201,15 @@
             ctx.font = font;
             ctx.textAlign = align;
             ctx.textBaseline = "middle";
-            const tx = align === "left" ? x + 16 : x + w / 2;
+            const tx = align === "left" ? x + 14 : x + w / 2;
             ctx.fillText(String(text), tx, cy + h / 2 + 1);
           }
         }
 
-        drawCell(startX, y, nameColW, headerH, "#E0E0E0", "NAZWISKO", "#000000", "800 23px Arial, sans-serif", "left");
+        drawCell(startX, y, lpColW, headerH, "#E0E0E0", "Lp.", "#000000", "800 21px Arial, sans-serif", "center");
+        drawCell(startX + lpColW, y, nameColW, headerH, "#E0E0E0", "NAZWISKO", "#000000", "800 23px Arial, sans-serif", "left");
         for (let d = 1; d <= info.daysCount; d++) {
-          const x = startX + nameColW + (d - 1) * dayColW;
+          const x = startX + lpColW + nameColW + (d - 1) * dayColW;
           let bg = "#E0E0E0", fg = "#000000";
           if (info.redDays.has(d)) { bg = "#B71C1C"; fg = "#FFFFFF"; }
           else if (info.saturdays.has(d)) { bg = "#2E7D32"; fg = "#FFFFFF"; }
@@ -2704,10 +3217,11 @@
         }
         y += headerH;
 
-        for (const e of EMPLOYEES) {
-          drawCell(startX, y, nameColW, rowH, "#FFFFFF", e.name, "#000000", "700 23px Arial, sans-serif", "left");
+        for (const e of employees) {
+          drawCell(startX, y, lpColW, rowH, "#F8FAFC", e.lp, "#334155", "700 21px Arial, sans-serif", "center");
+          drawCell(startX + lpColW, y, nameColW, rowH, "#FFFFFF", e.name, "#000000", "700 23px Arial, sans-serif", "left");
           for (let d = 1; d <= info.daysCount; d++) {
-            const x = startX + nameColW + (d - 1) * dayColW;
+            const x = startX + lpColW + nameColW + (d - 1) * dayColW;
             const val = (STATE.grid[e.name] && STATE.grid[e.name][d]) || "";
             let bg = info.yellowDays.has(d) ? "#EFEFA0" : "#FFFFFF";
             let fg = "#000000";
@@ -2735,9 +3249,10 @@
           { label: "Zm C", map: audit.zmC }
         ];
         for (const s of sums) {
-          drawCell(startX, y, nameColW, summaryH, "#F5F5F5", s.label, "#000000", "800 22px Arial, sans-serif", "left");
+          drawCell(startX, y, lpColW, summaryH, "#F5F5F5", "", "#000000", "700 22px Arial, sans-serif", "center");
+          drawCell(startX + lpColW, y, nameColW, summaryH, "#F5F5F5", s.label, "#000000", "800 22px Arial, sans-serif", "left");
           for (let d = 1; d <= info.daysCount; d++) {
-            const x = startX + nameColW + (d - 1) * dayColW;
+            const x = startX + lpColW + nameColW + (d - 1) * dayColW;
             drawCell(x, y, dayColW, summaryH, "#FFFFFF", s.map[d], "#000000", "700 22px Arial, sans-serif", "center");
           }
           y += summaryH;
@@ -2747,15 +3262,16 @@
         ctx.textAlign = "right";
         ctx.textBaseline = "top";
         ctx.font = "700 22px Arial, sans-serif";
-        ctx.fillText("Elektrociepłownia „Knurów”", W - padX, y + 26);
-        ctx.font = "400 20px Arial, sans-serif";
-        ctx.fillText("Oddział Z2-E", W - padX, y + 56);
+        ctx.fillText("Z-2 Knurów", W - padX, y + 24);
+        ctx.fillStyle = "#64748B";
+        ctx.font = "600 17px Arial, sans-serif";
+        ctx.fillText("Made By Krystian Kowolik 2026", W - padX, y + 54);
 
         const holArr = [...info.holidayMap.entries()].sort((a, b) => a[0] - b[0]).map(([d, n]) => `${d}.${String(info.month).padStart(2, "0")} ${n}`);
         ctx.textAlign = "left";
         ctx.fillStyle = "#333333";
         ctx.font = "400 18px Arial, sans-serif";
-        ctx.fillText((holArr.length ? `Święta: ${holArr.join(", ")}   |   ` : "") + "U — urlop   |   L4 — chorobowe   |   Zx — odbiór za dzień x", padX, y + 38);
+        ctx.fillText((holArr.length ? `Święta: ${holArr.join(", ")}   |   ` : "") + "U — urlop   |   L4 — chorobowe   |   Zx — odbiór za dzień x", padX, y + 36);
 
         const a = document.createElement("a");
         a.download = `PLAN_PRACY_${MONTH_NAMES_PL[info.month]}_${info.year}.png`;
@@ -2780,15 +3296,15 @@
     }
 
     async function exportExcel() {
+      const { employees } = getTeamModel();
       const info = getMonthInfo(STATE.year, STATE.month);
       const audit = auditSchedule(info, STATE.grid, STATE.locks, STATE.prevEnd);
       const ytdOther = getYtdYellowCounts(STATE.year, STATE.month);
       const baseFile = `PLAN_PRACY_${MONTH_NAMES_PL[info.month]}_${info.year}`;
 
       if (typeof window.ExcelJS === "undefined") {
-        // Fallback offline .xls (kolorowy HTML otwierany bezpośrednio w Excelu)
         const htmlTable = document.getElementById("schedule-table").outerHTML;
-        const xlsHtml = `<html><head><meta charset="UTF-8"><style>table{border-collapse:collapse;}th,td{border:1px solid #000;text-align:center;font-family:Arial;font-size:10pt;padding:4px;}.hdr-saturday{background:#2E7D32;color:#fff;font-weight:bold;}.hdr-sunday-holiday{background:#B71C1C;color:#fff;font-weight:bold;}.hdr-workday{background:#E0E0E0;font-weight:bold;}.cell-yellow{background:#EFEFA0;}.code-u{background:#E3F2FD;color:#0D47A1;font-weight:bold;}.code-l4{background:#FFEDD5;color:#9A3412;font-weight:bold;}.code-w-sat{background:#BBDEFB;color:#0D47A1;font-weight:bold;}.code-zx{color:#1A237E;font-weight:bold;}</style></head><body><h2>PLAN PRACY ${MONTH_NAMES_PL[info.month]} ${info.year} r.</h2>${htmlTable}</body></html>`;
+        const xlsHtml = `<html><head><meta charset="UTF-8"><style>table{border-collapse:collapse;}th,td{border:1px solid #000;text-align:center;font-family:Arial;font-size:10pt;padding:4px;}.hdr-saturday{background:#2E7D32;color:#fff;font-weight:bold;}.hdr-sunday-holiday{background:#B71C1C;color:#fff;font-weight:bold;}.hdr-workday{background:#E0E0E0;font-weight:bold;}.cell-yellow{background:#EFEFA0;}.code-u{background:#E3F2FD;color:#0D47A1;font-weight:bold;}.code-l4{background:#FFEDD5;color:#9A3412;font-weight:bold;}.code-w-sat{background:#BBDEFB;color:#0D47A1;font-weight:bold;}.code-zx{color:#1A237E;font-weight:bold;}</style></head><body><h2>PLAN PRACY ${MONTH_NAMES_PL[info.month]} ${info.year} r.</h2>${htmlTable}<p style="font-size:8pt;color:#666;">Z-2 Knurów • Made By Krystian Kowolik 2026</p></body></html>`;
         const blob = new Blob(["\uFEFF" + xlsHtml], { type: "application/vnd.ms-excel;charset=utf-8" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -2804,14 +3320,14 @@
 
       try {
         const wb = new window.ExcelJS.Workbook();
-        wb.creator = "Generator Planu Pracy Z2-E";
+        wb.creator = "Krystian Kowolik";
         wb.created = new Date();
 
         const ws = wb.addWorksheet("Plan Pracy", {
           pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 1 }
         });
 
-        const lastCol = colLetter(info.daysCount + 1);
+        const lastCol = colLetter(info.daysCount + 2);
         ws.mergeCells(`A1:${lastCol}1`);
         ws.getCell("A1").value = `PLAN PRACY ${MONTH_NAMES_PL[info.month]} ${info.year} r.`;
         ws.getCell("A1").font = { name: "Arial", size: 14, bold: true };
@@ -2819,7 +3335,7 @@
         ws.getRow(1).height = 24;
 
         ws.mergeCells(`A2:${lastCol}2`);
-        ws.getCell("A2").value = `Oddział Z2-E | Elektrociepłownia "Knurów" | Norma: ${info.norma} dni (${info.norma * 8} godz.) | A 6:00-14:00, B 14:00-22:00, C 22:00-6:00`;
+        ws.getCell("A2").value = `Z-2 Knurów | Norma: ${info.norma} dni (${info.norma * 8} godz.) | A 6:00-14:00, B 14:00-22:00, C 22:00-6:00`;
         ws.getCell("A2").font = { name: "Arial", size: 9, italic: true, color: { argb: "FF424242" } };
         ws.getCell("A2").alignment = { horizontal: "center", vertical: "center" };
         ws.getRow(2).height = 16;
@@ -2831,10 +3347,17 @@
           right: { style: "thin", color: { argb: "FF000000" } }
         };
 
-        // Wiersz 3: Nagłówki
+        // Wiersz 3: Nagłówki (Lp., NAZWISKO, dni 1..N)
         const hdrRow = ws.getRow(3);
         hdrRow.height = 22;
-        const cNameHdr = hdrRow.getCell(1);
+        const cLpHdr = hdrRow.getCell(1);
+        cLpHdr.value = "Lp.";
+        cLpHdr.font = { name: "Arial", size: 10, bold: true };
+        cLpHdr.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE0E0E0" } };
+        cLpHdr.alignment = { horizontal: "center", vertical: "center" };
+        cLpHdr.border = borderThin;
+
+        const cNameHdr = hdrRow.getCell(2);
         cNameHdr.value = "NAZWISKO";
         cNameHdr.font = { name: "Arial", size: 10, bold: true };
         cNameHdr.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE0E0E0" } };
@@ -2842,7 +3365,7 @@
         cNameHdr.border = borderThin;
 
         for (let d = 1; d <= info.daysCount; d++) {
-          const cell = hdrRow.getCell(d + 1);
+          const cell = hdrRow.getCell(d + 2);
           cell.value = d;
           cell.alignment = { horizontal: "center", vertical: "center" };
           cell.border = borderThin;
@@ -2858,11 +3381,21 @@
           }
         }
 
-        // Wiersze 4..12: Pracownicy
-        EMPLOYEES.forEach((e, idx) => {
-          const r = ws.getRow(4 + idx);
+        // Wiersze pracowników
+        const firstEmpRow = 4;
+        const lastEmpRow = firstEmpRow + employees.length - 1;
+        employees.forEach((e, idx) => {
+          const r = ws.getRow(firstEmpRow + idx);
           r.height = 20;
-          const nc = r.getCell(1);
+
+          const lpc = r.getCell(1);
+          lpc.value = e.lp;
+          lpc.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF475569" } };
+          lpc.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+          lpc.alignment = { horizontal: "center", vertical: "center" };
+          lpc.border = borderThin;
+
+          const nc = r.getCell(2);
           nc.value = e.name;
           nc.font = { name: "Arial", size: 10, bold: true };
           nc.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF5F5F5" } };
@@ -2871,7 +3404,7 @@
 
           for (let d = 1; d <= info.daysCount; d++) {
             const val = (STATE.grid[e.name] && STATE.grid[e.name][d]) || "";
-            const cell = r.getCell(d + 1);
+            const cell = r.getCell(d + 2);
             cell.value = val || null;
             cell.alignment = { horizontal: "center", vertical: "center" };
             cell.border = borderThin;
@@ -2890,13 +3423,17 @@
           }
         });
 
-        ws.getRow(13).height = 8;
+        const spacerRowIdx = lastEmpRow + 1;
+        ws.getRow(spacerRowIdx).height = 8;
 
-        // Wiersze 14..16: Podsumowania z żywymi formułami COUNTIF
         ["A", "B", "C"].forEach((sh, sIdx) => {
-          const r = ws.getRow(14 + sIdx);
+          const r = ws.getRow(spacerRowIdx + 1 + sIdx);
           r.height = 20;
-          const lc = r.getCell(1);
+          const lpc = r.getCell(1);
+          lpc.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFECEFF1" } };
+          lpc.border = borderThin;
+
+          const lc = r.getCell(2);
           lc.value = `Zm ${sh}`;
           lc.font = { name: "Arial", size: 10, bold: true };
           lc.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFECEFF1" } };
@@ -2904,10 +3441,10 @@
           lc.border = borderThin;
 
           for (let d = 1; d <= info.daysCount; d++) {
-            const cl = colLetter(d + 1);
-            const cell = r.getCell(d + 1);
+            const cl = colLetter(d + 2);
+            const cell = r.getCell(d + 2);
             const valNum = sh === "A" ? audit.zmA[d] : (sh === "B" ? audit.zmB[d] : audit.zmC[d]);
-            cell.value = { formula: `COUNTIF(${cl}4:${cl}12,"${sh}")`, result: valNum };
+            cell.value = { formula: `COUNTIF(${cl}${firstEmpRow}:${cl}${lastEmpRow},"${sh}")`, result: valNum };
             cell.font = { name: "Arial", size: 10, bold: true };
             cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFECEFF1" } };
             cell.alignment = { horizontal: "center", vertical: "center" };
@@ -2915,13 +3452,20 @@
           }
         });
 
-        ws.getColumn(1).width = 16;
-        for (let d = 1; d <= info.daysCount; d++) ws.getColumn(d + 1).width = 4.6;
-        ws.views = [{ state: "frozen", xSplit: 1, ySplit: 3 }];
+        const footerRowIdx = spacerRowIdx + 5;
+        ws.mergeCells(`A${footerRowIdx}:${lastCol}${footerRowIdx}`);
+        ws.getCell(`A${footerRowIdx}`).value = "Z-2 Knurów  •  Made By Krystian Kowolik 2026";
+        ws.getCell(`A${footerRowIdx}`).font = { name: "Arial", size: 8, italic: true, color: { argb: "FF64748B" } };
+        ws.getCell(`A${footerRowIdx}`).alignment = { horizontal: "right", vertical: "center" };
+
+        ws.getColumn(1).width = 5;
+        ws.getColumn(2).width = 17;
+        for (let d = 1; d <= info.daysCount; d++) ws.getColumn(d + 2).width = 4.6;
+        ws.views = [{ state: "frozen", xSplit: 2, ySplit: 3 }];
 
         // Zakładka 2: Audyt KP
         const ws2 = wb.addWorksheet("Audyt KP");
-        const h2 = ["Pracownik", `Norma (cel: ${info.norma})`, "Zm A", "Zm B", "Zm C", "Urlop U", "Chorobowe L4", "Dni wolne (mies.)", `Dni wolne (Rok ${STATE.year})`, "Odbiory Zx", "Max ciąg", "Status KP"];
+        const h2 = ["Lp.", "Pracownik", `Norma (cel: ${info.norma})`, "Zm A", "Zm B", "Zm C", "Urlop U", "Chorobowe L4", "Dni wolne (mies.)", `Dni wolne (Rok ${STATE.year})`, "Odbiory Zx", "Max ciąg", "Status KP"];
         const r2h = ws2.addRow(h2);
         r2h.height = 24;
         r2h.eachCell(c => {
@@ -2935,18 +3479,18 @@
           const zStr = s.zEntries.sort((a, b) => a.day - b.day).map(z => `Z${z.ref}(${z.day}.${String(info.month).padStart(2, "0")})`).join(", ");
           const ytdSum = (ytdOther[s.name] || 0) + s.workedYellow.length;
           const row = ws2.addRow([
-            s.name, s.totalNorm, s.cntA, s.cntB, s.cntC, s.cntU, s.cntL4,
+            s.lp, s.name, s.totalNorm, s.cntA, s.cntB, s.cntC, s.cntU, s.cntL4,
             s.workedYellow.length, ytdSum, zStr || "-", s.maxStreak,
             s.errors.length === 0 ? "OK" : `BŁĄD (${s.errors.length})`
           ]);
           row.height = 20;
           row.eachCell((c, colN) => {
             c.border = borderThin;
-            c.font = { name: "Arial", size: 10, bold: colN === 1 || colN === 12 };
-            c.alignment = { horizontal: (colN === 1 || colN === 10) ? "left" : "center", vertical: "center" };
+            c.font = { name: "Arial", size: 10, bold: colN === 2 || colN === 13 };
+            c.alignment = { horizontal: (colN === 2 || colN === 11) ? "left" : "center", vertical: "center" };
           });
         });
-        [15, 14, 8, 8, 8, 9, 13, 15, 16, 36, 10, 14].forEach((w, i) => { ws2.getColumn(i + 1).width = w; });
+        [6, 17, 14, 8, 8, 8, 9, 13, 15, 16, 36, 10, 14].forEach((w, i) => { ws2.getColumn(i + 1).width = w; });
 
         const buf = await wb.xlsx.writeBuffer();
         const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
@@ -2965,18 +3509,21 @@
     }
 
     function exportCSV() {
+      const { employees } = getTeamModel();
       const info = getMonthInfo(STATE.year, STATE.month);
       const audit = auditSchedule(info, STATE.grid, STATE.locks, STATE.prevEnd);
       const lines = [];
-      lines.push(["NAZWISKO", ...Array.from({ length: info.daysCount }, (_, i) => i + 1)].join(";"));
-      for (const e of EMPLOYEES) {
+      lines.push(["Lp.", "NAZWISKO", ...Array.from({ length: info.daysCount }, (_, i) => i + 1)].join(";"));
+      for (const e of employees) {
         const vals = Array.from({ length: info.daysCount }, (_, i) => (STATE.grid[e.name] && STATE.grid[e.name][i + 1]) || "");
-        lines.push([e.name, ...vals].join(";"));
+        lines.push([e.lp, e.name, ...vals].join(";"));
       }
       lines.push("");
-      lines.push(["Zm A", ...Array.from({ length: info.daysCount }, (_, i) => audit.zmA[i + 1])].join(";"));
-      lines.push(["Zm B", ...Array.from({ length: info.daysCount }, (_, i) => audit.zmB[i + 1])].join(";"));
-      lines.push(["Zm C", ...Array.from({ length: info.daysCount }, (_, i) => audit.zmC[i + 1])].join(";"));
+      lines.push(["", "Zm A", ...Array.from({ length: info.daysCount }, (_, i) => audit.zmA[i + 1])].join(";"));
+      lines.push(["", "Zm B", ...Array.from({ length: info.daysCount }, (_, i) => audit.zmB[i + 1])].join(";"));
+      lines.push(["", "Zm C", ...Array.from({ length: info.daysCount }, (_, i) => audit.zmC[i + 1])].join(";"));
+      lines.push("");
+      lines.push("Z-2 Knurów;Made By Krystian Kowolik 2026");
 
       const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
@@ -2996,6 +3543,161 @@
     document.addEventListener("DOMContentLoaded", async () => {
       loadDBFromLocalStorage();
       await tryAutoloadRepoJson();
+      renderRotationStartDropdown();
+
+      // Nawigacja między Planem pracy a Ustawieniami zespołu
+      document.getElementById("nav-tab-schedule").addEventListener("click", () => switchMainTab("schedule"));
+      document.getElementById("nav-tab-settings").addEventListener("click", () => switchMainTab("settings"));
+
+      // Zdarzenia na podstronie Ustawień zespołu i rotacji
+      const settingsTbody = document.getElementById("settings-team-tbody");
+      settingsTbody.addEventListener("change", (e) => {
+        const nameInput = e.target.closest("input[data-set-name]");
+        if (nameInput) {
+          const id = nameInput.dataset.setName;
+          const item = DB.teamConfig.find(m => m.id === id);
+          const trimmed = nameInput.value.trim();
+          if (item && trimmed && item.name !== trimmed) {
+            if (DB.teamConfig.some(other => other.id !== id && other.name === trimmed)) {
+              showToast(`Nazwa „${trimmed}” już istnieje na liście pracowników!`, true);
+              nameInput.value = item.name;
+              return;
+            }
+            const oldName = item.name;
+            item.name = trimmed;
+            renameEmployeeEverywhere(oldName, trimmed);
+            saveDBToLocalStorage();
+            renderSettingsTable();
+            renderRotationStartDropdown();
+            showToast(`Zmieniono nazwę: ${oldName} → ${trimmed} (zapisano).`);
+          } else if (item && !trimmed) {
+            nameInput.value = item.name;
+          }
+          return;
+        }
+
+        const modeSel = e.target.closest("select[data-set-mode]");
+        if (modeSel) {
+          const id = modeSel.dataset.setMode;
+          const item = DB.teamConfig.find(m => m.id === id);
+          if (item) {
+            item.mode = modeSel.value;
+            if (item.mode !== "half_b" && item.mode !== "half_c") {
+              item.partnerId = "";
+            }
+            saveDBToLocalStorage();
+            renderSettingsTable();
+            renderRotationStartDropdown();
+          }
+          return;
+        }
+
+        const partnerSel = e.target.closest("select[data-set-partner]");
+        if (partnerSel) {
+          const id = partnerSel.dataset.setPartner;
+          const partnerId = partnerSel.value;
+          const item = DB.teamConfig.find(m => m.id === id);
+          if (item) {
+            item.partnerId = partnerId;
+            const partnerItem = DB.teamConfig.find(m => m.id === partnerId);
+            if (partnerItem) {
+              partnerItem.partnerId = id;
+              // Automatycznie ustaw przeciwstawne połówki (C vs B+C), jeśli obie są identyczne
+              if (item.mode === partnerItem.mode) {
+                partnerItem.mode = item.mode === "half_c" ? "half_b" : "half_c";
+              }
+            }
+            saveDBToLocalStorage();
+            renderSettingsTable();
+            renderRotationStartDropdown();
+          }
+        }
+      });
+
+      settingsTbody.addEventListener("click", (e) => {
+        const moveBtn = e.target.closest("button[data-move-emp]");
+        if (moveBtn) {
+          const id = moveBtn.dataset.moveEmp;
+          const dir = parseInt(moveBtn.dataset.dir, 10);
+          const idx = DB.teamConfig.findIndex(m => m.id === id);
+          const targetIdx = idx + dir;
+          if (idx >= 0 && targetIdx >= 0 && targetIdx < DB.teamConfig.length) {
+            const tmp = DB.teamConfig[idx];
+            DB.teamConfig[idx] = DB.teamConfig[targetIdx];
+            DB.teamConfig[targetIdx] = tmp;
+            saveDBToLocalStorage();
+            renderSettingsTable();
+            renderRotationStartDropdown();
+          }
+          return;
+        }
+
+        const delBtn = e.target.closest("button[data-del-emp]");
+        if (delBtn) {
+          if (DB.teamConfig.length <= 6) return;
+          const id = delBtn.dataset.delEmp;
+          const removed = DB.teamConfig.find(m => m.id === id);
+          DB.teamConfig = DB.teamConfig.filter(m => m.id !== id);
+          for (const m of DB.teamConfig) {
+            if (m.partnerId === id) m.partnerId = "";
+          }
+          saveDBToLocalStorage();
+          renderSettingsTable();
+          renderRotationStartDropdown();
+          if (removed) showToast(`Usunięto pracownika: ${removed.name}.`);
+        }
+      });
+
+      document.getElementById("btn-add-employee").addEventListener("click", () => {
+        let nextNum = DB.teamConfig.length + 1;
+        while (DB.teamConfig.some(m => m.name === `Pracownik ${nextNum}`)) nextNum++;
+        const newId = "emp_" + Date.now() + "_" + nextNum;
+        const newName = `Pracownik ${nextNum}`;
+        // Wstaw przed brygadzistą (jeśli ostatnia osoba na liście ma rolę "lead")
+        const leadIdx = DB.teamConfig.findIndex(m => m.mode === "lead");
+        const newEmp = { id: newId, name: newName, mode: "day_a", partnerId: "" };
+        if (leadIdx >= 0) DB.teamConfig.splice(leadIdx, 0, newEmp);
+        else DB.teamConfig.push(newEmp);
+
+        const info = getMonthInfo(STATE.year, STATE.month);
+        if (!STATE.grid[newName]) {
+          STATE.grid[newName] = {};
+          for (let d = 1; d <= info.daysCount; d++) STATE.grid[newName][d] = "";
+        }
+        if (!STATE.locks[newName]) STATE.locks[newName] = {};
+        if (!STATE.lockBackups[newName]) STATE.lockBackups[newName] = {};
+        if (!STATE.prevEnd[newName]) STATE.prevEnd[newName] = ["", "", "", "", "", "", ""];
+
+        saveDBToLocalStorage();
+        renderSettingsTable();
+        renderRotationStartDropdown();
+        showToast(`Dodano pracownika: ${newName} (tryb: Tylko zmiana A).`);
+      });
+
+      document.getElementById("btn-reset-default-team").addEventListener("click", () => {
+        DB.teamConfig = createDefaultTeamConfig();
+        DB.startDec2026 = buildDefaultPrevEnd();
+        saveDBToLocalStorage();
+        renderSettingsTable();
+        renderRotationStartDropdown();
+        showToast("Przywrócono czysty szablon 8 pracowników (Pracownik 1 – Pracownik 8).");
+      });
+
+      document.getElementById("btn-save-and-back").addEventListener("click", () => {
+        const model = getTeamModel();
+        if (model.allSlotsCount > 5) {
+          showToast("Uwaga: liczba slotów rotacyjnych przekracza 5 — zmiana algorytmu wymaga ingerencji programisty!", true);
+        }
+        saveDBToLocalStorage();
+        switchMainTab("schedule");
+      });
+
+      // Przełącznik autozapisu JSON
+      document.getElementById("btn-toggle-autosave").addEventListener("click", () => {
+        JSON_AUTOSAVE_ENABLED = !JSON_AUTOSAVE_ENABLED;
+        updateFileStatusBadge();
+        if (JSON_AUTOSAVE_ENABLED && JSON_FILE_HANDLE) scheduleJsonAutoSave();
+      });
 
       // Delegacja kliknięć i malowania przeciąganiem w tabeli
       const table = document.getElementById("schedule-table");
@@ -3059,7 +3761,7 @@
         STATE.status = STATE.status === "obowiazujacy" ? "roboczy" : "obowiazujacy";
         if (STATE.status === "obowiazujacy") {
           setMode("manual");
-          showToast("Miesiąc oznaczono jako OBOWIĄZUJĄCY — przełączono na tryb korekt (generator jest chroniony przed przypadkowym kliknięciem).");
+          showToast("Miesiąc oznaczono jako OBOWIĄZUJĄCY — przełączono na tryb korekt.");
         } else {
           setMode("requests");
           showToast("Miesiąc przełączono w status ROBOCZY (planowanie).");
@@ -3122,7 +3824,7 @@
         document.getElementById("toast").classList.add("hidden");
       });
 
-      // Modal L4 zastępstwo
+      // Modal L4 zastępstwo (w trakcie miesiąca)
       document.getElementById("btn-close-l4-modal").addEventListener("click", closeL4Modal);
       document.getElementById("btn-skip-l4-sub").addEventListener("click", closeL4Modal);
       document.getElementById("modal-l4-list").addEventListener("click", (e) => {
@@ -3136,6 +3838,35 @@
         persistCurrentMonth(true);
         renderAll();
         showToast(`Przypisano zastępstwo: ${subEmp} → zmiana ${missingShift} dnia ${day}.${String(STATE.month).padStart(2, "0")}.`);
+      });
+
+      // Modal L4 zastępstwo (na etapie planowania miesiąca)
+      document.getElementById("btn-close-plan-l4-modal").addEventListener("click", closePlanL4Modal);
+      document.getElementById("modal-plan-l4-list").addEventListener("click", (e) => {
+        const btn = e.target.closest("button[data-plan-sub-emp]");
+        if (!btn || !activePlanL4Emp) return;
+        const subEmp = btn.dataset.planSubEmp;
+        const absent = activePlanL4Emp;
+        STATE.planL4Overrides[absent] = { subEmp };
+        closePlanL4Modal();
+        persistCurrentMonth();
+        showToast(`Ustawiono zastępstwo w planowaniu: ${subEmp} przejmie zmiany B/C za ${absent} w dni L4.`);
+      });
+      document.getElementById("btn-plan-l4-auto").addEventListener("click", () => {
+        if (!activePlanL4Emp) return;
+        const absent = activePlanL4Emp;
+        STATE.planL4Overrides[absent] = { subEmp: "AUTO" };
+        closePlanL4Modal();
+        persistCurrentMonth();
+        showToast(`Algorytm dobierze zastępstwo za ${absent} automatycznie (najpierw z osób dniówkowych A).`);
+      });
+      document.getElementById("btn-plan-l4-manual").addEventListener("click", () => {
+        if (!activePlanL4Emp) return;
+        const absent = activePlanL4Emp;
+        STATE.planL4Overrides[absent] = { subEmp: "MANUAL" };
+        closePlanL4Modal();
+        persistCurrentMonth();
+        showToast(`Zmiany B/C w dni L4 u ${absent} pozostawiono do ręcznego uzupełnienia po wygenerowaniu.`);
       });
 
       // Modal Zx selektor
@@ -3163,7 +3894,7 @@
         if (fn) fn();
       });
 
-      // Start: otwórz Styczeń 2027 (zapisany lub pusty arkusz gotowy na prośby)
+      // Start: otwórz Styczeń 2027
       updateBrushUI();
       openMonth(2027, 1, false);
     });
