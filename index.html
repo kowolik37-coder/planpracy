@@ -817,6 +817,7 @@
       status: "roboczy",      // "roboczy" | "obowiazujacy"
       isEmptySheet: true,     // true = nowy pusty arkusz gotowy do zaznaczania próśb przed generowaniem
       rotStartMode: "auto",
+      rotationPhaseOffset: 0, // Faza stałego zegara 5-tygodniowego (0 = synchronizacja z XII 2026 -> I 2027)
       variantSeed: 0,
       mode: "requests",       // "requests" | "manual"
       activeBrush: "U",
@@ -980,6 +981,8 @@
         month: STATE.month,
         status: STATE.status,
         isEmptySheet: STATE.isEmptySheet,
+        rotStartMode: STATE.rotStartMode,
+        rotationPhaseOffset: STATE.rotationPhaseOffset,
         grid: deepCopyObj(STATE.grid),
         locks: deepCopyObj(STATE.locks),
         planL4Overrides: deepCopyObj(STATE.planL4Overrides || {}),
@@ -1235,7 +1238,7 @@
       if (!sel) return;
       const { slots } = getTeamModel();
       const prevVal = STATE.rotStartMode;
-      let opts = `<option value="auto">Auto (ciągłość z poprz. mies.)</option>`;
+      let opts = `<option value="auto">Auto (stały zegar 5-tyg.)</option>`;
       slots.forEach((s, idx) => {
         const label = s.b === s.c ? s.b : `${s.b} (+ ${s.c} na C)`;
         opts += `<option value="${idx}">Slot ${idx + 1}: ${label}</option>`;
@@ -1544,30 +1547,70 @@
 
     // =========================================================================
     // 4. DETERMINISTYCZNY SILNIK UKŁADANIA HARMONOGRAMU (0% AI)
+    //    STAŁY ZEGAR 5-TYGODNIOWEJ ROTACJI (NIEZALEŻNY OD ZASTĘPSTW NA KOŃCU MIESIĄCA)
     // =========================================================================
-    function detectInitialRotationSlots(info, prevEnd) {
-      const { employees, slots } = getTeamModel();
-      const nSlots = slots.length || 5;
-      let contB = null;
-      let contC = null;
-      for (const e of employees) {
-        const last = (prevEnd[e.name] && prevEnd[e.name][6]) || "";
-        if (last === "B") contB = e.name;
-        if (last === "C") contC = e.name;
-      }
+    // Liczba pełnych dni kalendarzowych od piątku 2027-01-01 (UTC — odporne na zmianę czasu)
+    function getAbsoluteDayFromEpoch(year, month, day) {
+      return Math.floor((Date.UTC(year, month - 1, day) - Date.UTC(2027, 0, 1)) / 86400000);
+    }
 
-      let startBSlot = 0;
+    // Bazowy indeks slotu na zmianie B (tydzień Pt–Czw; 2027-01-01 = Slot 0, ruch w górę tabeli)
+    function getBaseSlotBForDate(year, month, day, nSlots) {
+      const dayNum = getAbsoluteDayFromEpoch(year, month, day);
+      const weekB = Math.floor(dayNum / 7);
+      return (((0 - weekB) % nSlots) + nSlots) % nSlots;
+    }
+
+    // Bazowy indeks slotu na zmianie C (tydzień Sob–Pt; 2027-01-02 = Slot 1, ruch w górę tabeli)
+    function getBaseSlotCForDate(year, month, day, nSlots) {
+      const dayNum = getAbsoluteDayFromEpoch(year, month, day);
+      const weekC = Math.floor((dayNum - 1) / 7);
+      return (((1 - weekC) % nSlots) + nSlots) % nSlots;
+    }
+
+    // Wyznacza fazę zegara rotacji (phaseOffset) dla wskazanego miesiąca:
+    // - w trybie ręcznym ("0".."4") dopasowuje fazę do 1. piątku tego miesiąca,
+    // - w trybie "auto" dziedziczy stałą fazę z najbliższego wcześniejszego miesiąca w bazie (domyślnie 0).
+    // Zastępstwa, L4, urlopy i wyrównywanie dni wolnych w poprzednim miesiącu NIGDY nie przestawiają zegara.
+    function resolveRotationPhaseOffset(year, month, nSlots) {
+      const info = getMonthInfo(year, month);
       if (STATE.rotStartMode !== "auto") {
-        startBSlot = parseInt(STATE.rotStartMode, 10) % nSlots;
-      } else if (contB) {
-        const idx = slots.findIndex(s => s.b === contB);
-        startBSlot = idx >= 0 ? (idx + nSlots - 1) % nSlots : 0;
-      } else if (contC) {
-        const idx = slots.findIndex(s => s.c === contC || s.b === contC);
-        startBSlot = idx >= 0 ? (idx + Math.max(0, nSlots - 2)) % nSlots : 0;
+        let firstFri = 1;
+        while (firstFri <= info.daysCount && info.dow[firstFri] !== 5) firstFri++;
+        const manualSlot = ((parseInt(STATE.rotStartMode, 10) % nSlots) + nSlots) % nSlots;
+        const baseSlot = getBaseSlotBForDate(year, month, firstFri, nSlots);
+        return (((manualSlot - baseSlot) % nSlots) + nSlots) % nSlots;
       }
 
-      return { contB, contC, startBSlot };
+      const curKey = monthKey(year, month);
+      const prevKeys = Object.keys(DB.months)
+        .filter(k => k < curKey && DB.months[k] && typeof DB.months[k].rotationPhaseOffset === "number")
+        .sort();
+      if (prevKeys.length > 0) {
+        const lastSavedOffset = DB.months[prevKeys[prevKeys.length - 1]].rotationPhaseOffset;
+        return ((lastSavedOffset % nSlots) + nSlots) % nSlots;
+      }
+      return 0;
+    }
+
+    // Buduje niezmienny kalendarzowy plan slotów B i C na każdy dzień 1..daysCount
+    function buildMonthRotationPlan(info, slots, phaseOffset) {
+      const nSlots = slots.length || 5;
+      const bPrefByDay = {};
+      const cPrefByDay = {};
+      const bSlotByDay = {};
+      const cSlotByDay = {};
+
+      for (let d = 1; d <= info.daysCount; d++) {
+        const bSlot = (getBaseSlotBForDate(info.year, info.month, d, nSlots) + phaseOffset) % nSlots;
+        const cSlot = (getBaseSlotCForDate(info.year, info.month, d, nSlots) + phaseOffset) % nSlots;
+        bSlotByDay[d] = bSlot;
+        cSlotByDay[d] = cSlot;
+        bPrefByDay[d] = slots[bSlot].b;
+        cPrefByDay[d] = slots[cSlot].c;
+      }
+
+      return { bPrefByDay, cPrefByDay, bSlotByDay, cSlotByDay };
     }
 
     function canTakeShift(empName, day, shift, info, grid, locks, prevEnd, strictCtoA = true) {
@@ -1904,47 +1947,15 @@
       const nSlots = slots.length || 5;
       const info = getMonthInfo(year, month);
       const ytdOther = getYtdYellowCounts(year, month);
-      const { contB, contC, startBSlot } = detectInitialRotationSlots(info, prevEnd);
+
+      // Wyznacz niezmienny zegar rotacji 5-tygodniowej (niezależny od fizycznych podmian z poprz. miesiąca)
+      const phaseOffset = resolveRotationPhaseOffset(year, month, nSlots);
+      STATE.rotationPhaseOffset = phaseOffset;
+      const { bPrefByDay, cPrefByDay } = buildMonthRotationPlan(info, slots, phaseOffset);
 
       const totalYellowSlots = info.yellowDays.size * 3;
       const targetMaxYellow = Math.ceil(totalYellowSlots / employees.length);
       const optimalSpread = totalYellowSlots % employees.length === 0 ? 0 : 1;
-
-      // Wyznacz piątki rozpoczynające nowe tygodnie rotacji B oraz soboty rozpoczynające C
-      const bPrefByDay = {};
-      const cPrefByDay = {};
-
-      let curBSlot = startBSlot;
-      let firstFri = 1;
-      while (firstFri <= info.daysCount && info.dow[firstFri] !== 5) firstFri++;
-
-      for (let d = 1; d < firstFri; d++) {
-        bPrefByDay[d] = contB || slots[(startBSlot + 1) % nSlots].b;
-      }
-      for (let d = firstFri; d <= info.daysCount; d++) {
-        if (d > firstFri && info.dow[d] === 5) {
-          curBSlot = (curBSlot + nSlots - 1) % nSlots;
-        }
-        bPrefByDay[d] = slots[curBSlot].b;
-      }
-
-      let firstSat = 1;
-      while (firstSat <= info.daysCount && info.dow[firstSat] !== 6) firstSat++;
-
-      for (let d = 1; d < firstSat; d++) {
-        cPrefByDay[d] = contC || slots[(startBSlot + Math.min(2, nSlots - 1)) % nSlots].c;
-      }
-      let curCSlot = contB
-        ? slots.findIndex(s => s.b === contB)
-        : (startBSlot + 1) % nSlots;
-      if (curCSlot < 0) curCSlot = (startBSlot + 1) % nSlots;
-
-      for (let d = firstSat; d <= info.daysCount; d++) {
-        if (d > firstSat && info.dow[d] === 6) {
-          curCSlot = (curCSlot + nSlots - 1) % nSlots;
-        }
-        cPrefByDay[d] = slots[curCSlot].c;
-      }
 
       // Uwzględnij wskazane przez użytkownika zastępstwa za L4 osoby rotacyjnej na etapie planowania!
       const overrides = STATE.planL4Overrides || {};
@@ -1963,6 +1974,17 @@
             cPrefByDay[d] = ov.subEmp;
           }
         }
+      }
+
+      // Wyznacz dla każdego pracownika listę dni żółtych wynikających z zegara B/C w tym miesiącu
+      // (pozwala z wyprzedzeniem zdjąć nadmiarowy dzień z wcześniejszego weekendu, chroniąc końcówkę miesiąca)
+      const plannedRotYellowByEmp = Object.fromEntries(employees.map(e => [e.name, []]));
+      for (let d = 1; d <= info.daysCount; d++) {
+        if (!info.yellowDays.has(d)) continue;
+        const pb = bPrefByDay[d];
+        const pc = cPrefByDay[d];
+        if (pb && plannedRotYellowByEmp[pb]) plannedRotYellowByEmp[pb].push(d);
+        if (pc && plannedRotYellowByEmp[pc] && pc !== pb) plannedRotYellowByEmp[pc].push(d);
       }
 
       let bestGrid = null;
@@ -1998,9 +2020,21 @@
           }
         }
 
+        // Pomocnik: sprawdza, czy właściciel slotu może oddać ten wcześniejszy dzień żółty dla równości
+        // (nigdy nie oddajemy ostatnich 2 dni miesiąca, aby przełom miesiąca należał do właściciela slotu!)
+        function shouldYieldYellowForFairness(empName, day) {
+          if (!info.yellowDays.has(day)) return false;
+          if (day >= info.daysCount - 1) return false; // Twarda ochrona przełomu na kolejny miesiąc
+          const desiredMin = Math.max(targetMaxYellow, reqZCount[empName] || 0);
+          if (yellowCount[empName] >= desiredMin) return true;
+          const futurePlanned = (plannedRotYellowByEmp[empName] || []).filter(yd => yd > day).length;
+          return (yellowCount[empName] + 1 + futurePlanned) > desiredMin;
+        }
+
         // Warstwa 1: Obsada B i C dla każdego dnia 1..daysCount
         for (let d = 1; d <= info.daysCount; d++) {
           const isYellow = info.yellowDays.has(d);
+          const isBoundaryDay = d >= info.daysCount - 1;
 
           // 1a. Zmiana C
           if (!employees.some(e => grid[e.name][d] === "C")) {
@@ -2012,10 +2046,10 @@
                   let sa = 0, sb = 0;
                   const aIsPref = a.name === prefC;
                   const bIsPref = b.name === prefC;
-                  const aOver = isYellow && yellowCount[a.name] >= targetMaxYellow && reqZCount[a.name] <= yellowCount[a.name];
-                  const bOver = isYellow && yellowCount[b.name] >= targetMaxYellow && reqZCount[b.name] <= yellowCount[b.name];
-                  if (aIsPref) sa -= aOver ? 10 : 120;
-                  if (bIsPref) sb -= bOver ? 10 : 120;
+                  const aOver = aIsPref && shouldYieldYellowForFairness(a.name, d);
+                  const bOver = bIsPref && shouldYieldYellowForFairness(b.name, d);
+                  if (aIsPref) sa -= isBoundaryDay ? 260 : (aOver ? 10 : 120);
+                  if (bIsPref) sb -= isBoundaryDay ? 260 : (bOver ? 10 : 120);
                   if (a.role === "rotC" && isYellow) sa -= 18;
                   if (b.role === "rotC" && isYellow) sb -= 18;
                   // Priorytet dla osób dniówkowych ("day_a") przed rotacyjnymi, a brygadzista ("lead") na samym końcu
@@ -2054,10 +2088,10 @@
                   let sa = 0, sb = 0;
                   const aIsPref = a.name === prefB;
                   const bIsPref = b.name === prefB;
-                  const aOver = isYellow && yellowCount[a.name] >= targetMaxYellow && reqZCount[a.name] <= yellowCount[a.name];
-                  const bOver = isYellow && yellowCount[b.name] >= targetMaxYellow && reqZCount[b.name] <= yellowCount[b.name];
-                  if (aIsPref) sa -= aOver ? 10 : 120;
-                  if (bIsPref) sb -= bOver ? 10 : 120;
+                  const aOver = aIsPref && shouldYieldYellowForFairness(a.name, d);
+                  const bOver = bIsPref && shouldYieldYellowForFairness(b.name, d);
+                  if (aIsPref) sa -= isBoundaryDay ? 260 : (aOver ? 10 : 120);
+                  if (bIsPref) sb -= isBoundaryDay ? 260 : (bOver ? 10 : 120);
                   // Osoby dniówkowe ("day_a") mają priorytet przy zastępstwie B, brygadzista na końcu
                   if (a.role === "res") sa -= 26;
                   if (b.role === "res") sb -= 26;
@@ -2580,13 +2614,15 @@
 
       // Pasek KPI
       const kpiPills = document.getElementById("kpi-pills");
+      const rotPlanPreview = buildMonthRotationPlan(info, model.slots, resolveRotationPhaseOffset(STATE.year, STATE.month, model.slots.length || 5));
       const pillNorm = `<span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-800 border border-slate-200">Norma: ${info.norma} dni (${info.norma * 8}h)${info.satHolidayCount > 0 ? ` • +${info.satHolidayCount}×W` : ""}</span>`;
-      const pillPrev = `<span class="px-3 py-1 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200">Ciągłość po: ${STATE.prevEndLabel}</span>`;
+      const pillClock = `<span class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200" title="Stały zegar 5-tygodniowej rotacji — nie rozjeżdża się przez zastępstwa ani L4">⏱ Zegar 1.${String(info.month).padStart(2, "0")}: B=${rotPlanPreview.bPrefByDay[1]}, C=${rotPlanPreview.cPrefByDay[1]}</span>`;
+      const pillPrev = `<span class="px-3 py-1 rounded-full text-xs font-semibold bg-white text-slate-600 border border-slate-200">Ciągłość KP po: ${STATE.prevEndLabel}</span>`;
 
       if (STATE.isEmptySheet) {
         const lockCount = employees.reduce((acc, e) => acc + Object.keys(STATE.locks[e.name] || {}).length, 0);
         const pillDraft = `<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-blue-100 text-blue-900 border border-blue-300">📝 Pusty arkusz (prośby: ${lockCount}) — zaznacz prośby i kliknij „▶ Generuj miesiąc”</span>`;
-        kpiPills.innerHTML = pillDraft + pillNorm + pillPrev;
+        kpiPills.innerHTML = pillDraft + pillNorm + pillClock + pillPrev;
       } else {
         const ok = audit.totalErrors === 0;
         const pillErr = ok
@@ -2594,7 +2630,7 @@
           : `<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-red-100 text-red-900 border border-red-300">✕ Błędy KP: ${audit.totalErrors}</span>`;
         const pillYellow = `<span class="px-3 py-1 rounded-full text-xs font-bold ${audit.spread <= 1 ? "bg-blue-50 text-blue-900 border-blue-200" : "bg-amber-50 text-amber-900 border-amber-200"} border">Dni wolne: ${audit.minY}–${audit.maxY} (rozstrzał ${audit.spread})</span>`;
         const pillSym = `<span class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-50 text-indigo-900 border border-indigo-200">Symetria Z/W: maks. ${audit.maxOffPerDay}/dzień • Zm A rob.: ${audit.minWkdA}–${audit.maxWkdA}</span>`;
-        kpiPills.innerHTML = pillErr + pillYellow + pillSym + pillNorm + pillPrev;
+        kpiPills.innerHTML = pillErr + pillYellow + pillSym + pillNorm + pillClock + pillPrev;
       }
 
       // Notatka kontekstowa i lista błędów w audycie
@@ -3026,7 +3062,8 @@
     }
 
     function openMonth(year, month, notify = true) {
-      const { employees } = getTeamModel();
+      const { employees, slots } = getTeamModel();
+      const nSlots = slots.length || 5;
       STATE.year = year;
       STATE.month = month;
       STATE.swapFirst = null;
@@ -3056,6 +3093,11 @@
         }
         STATE.status = saved.status || "roboczy";
         STATE.isEmptySheet = Boolean(saved.isEmptySheet);
+        STATE.rotStartMode = saved.rotStartMode || "auto";
+        document.getElementById("sel-rot-start").value = STATE.rotStartMode;
+        STATE.rotationPhaseOffset = typeof saved.rotationPhaseOffset === "number"
+          ? saved.rotationPhaseOffset
+          : resolveRotationPhaseOffset(year, month, nSlots);
         setMode(STATE.status === "obowiazujacy" ? "manual" : "requests");
         renderAll();
         if (notify) showToast(`Wczytano zapisany plan: ${MONTH_NAMES_PL[month]} ${year} (${STATE.status === "obowiazujacy" ? "Obowiązujący — tryb korekt" : "Roboczy"}).`);
@@ -3067,6 +3109,7 @@
         STATE.variantSeed = 0;
         STATE.rotStartMode = "auto";
         document.getElementById("sel-rot-start").value = "auto";
+        STATE.rotationPhaseOffset = resolveRotationPhaseOffset(year, month, nSlots);
         setMode("requests");
         renderAll();
         if (notify) {
@@ -3121,6 +3164,7 @@
       if (presetName === "jan2027") {
         openMonth(2027, 1, true);
       } else if (presetName === "may2027_holiday") {
+        const { slots } = getTeamModel();
         STATE.year = 2027;
         STATE.month = 5;
         STATE.isEmptySheet = true;
@@ -3128,8 +3172,9 @@
         const info = getMonthInfo(2027, 5);
         STATE.grid = createEmptyGrid(info.daysCount);
         resetLocks();
-        STATE.rotStartMode = "2";
-        document.getElementById("sel-rot-start").value = "2";
+        STATE.rotStartMode = "auto";
+        document.getElementById("sel-rot-start").value = "auto";
+        STATE.rotationPhaseOffset = resolveRotationPhaseOffset(2027, 5, slots.length || 5);
         const resolved = resolvePrevEndFor(2027, 5);
         STATE.prevEnd = resolved.prevEnd;
         STATE.prevEndLabel = resolved.label;
@@ -3744,29 +3789,9 @@
         openMonth(parseInt(e.target.value, 10), STATE.month, true);
       });
       document.getElementById("sel-rot-start").addEventListener("change", (e) => {
+        const { slots } = getTeamModel();
         STATE.rotStartMode = e.target.value;
-      });
-
-      // Klikanie zapisanych miesięcy w pasku bazy
-      document.getElementById("saved-months-bar").addEventListener("click", (e) => {
-        const btn = e.target.closest("button[data-open-month]");
-        if (!btn) return;
-        const [yStr, mStr] = btn.dataset.openMonth.split("-");
-        openMonth(parseInt(yStr, 10), parseInt(mStr, 10), true);
-      });
-
-      // Przełącznik statusu Roboczy / Obowiązujący
-      document.getElementById("btn-toggle-status").addEventListener("click", () => {
-        pushUndo();
-        STATE.status = STATE.status === "obowiazujacy" ? "roboczy" : "obowiazujacy";
-        if (STATE.status === "obowiazujacy") {
-          setMode("manual");
-          showToast("Miesiąc oznaczono jako OBOWIĄZUJĄCY — przełączono na tryb korekt.");
-        } else {
-          setMode("requests");
-          showToast("Miesiąc przełączono w status ROBOCZY (planowanie).");
-        }
-        persistCurrentMonth(true);
+        STATE.rotationPhaseOffset = resolveRotationPhaseOffset(STATE.year, STATE.month, slots.length || 5);
         renderAll();
       });
 
