@@ -1,0 +1,31 @@
+{
+  "name": "Generator Planu Pracy Z-2 Knurów",
+  "short_name": "Plan Pracy Z-2",
+  "description": "Deterministyczny generator grafiku 5-tygodniowej rotacji Z-2 Knurów z walidacją Kodeksu Pracy i pracą offline.",
+  "lang": "pl",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape-primary",
+  "background_color": "#f1f5f9",
+  "theme_color": "#047857",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
